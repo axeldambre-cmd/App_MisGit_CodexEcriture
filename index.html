@@ -1,0 +1,1458 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="description" content="Codex, atelier d’écriture pour organiser cycles, livres, chapitres, personnages, lieux et périodes." />
+  <title>Codex · Atelier d’écriture</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script crossorigin src="https://unpkg.com/react@18.3.1/umd/react.production.min.js"></script>
+  <script crossorigin src="https://unpkg.com/react-dom@18.3.1/umd/react-dom.production.min.js"></script>
+  <script src="https://unpkg.com/@babel/standalone@7.26.4/babel.min.js"></script>
+  <style>
+    html, body, #root { margin: 0; min-height: 100%; }
+    #root { min-height: 100vh; }
+    .codex-loading { display: grid; min-height: 100vh; place-items: center; background: #f4f2ed; color: #57534e; font: 14px Georgia, serif; }
+  </style>
+</head>
+<body>
+  <div id="root"><div class="codex-loading">Chargement de Codex…</div></div>
+  <noscript>Codex nécessite JavaScript pour fonctionner.</noscript>
+  <script type="text/babel" data-presets="react">
+
+const { useEffect, useMemo, useRef, useState } = React;
+
+const STORAGE_KEY = "codex-ecriture-prototype-v1";
+const inputCls = "codex-input w-full rounded-lg border border-stone-300 bg-white px-3 py-2 text-sm text-stone-800 outline-none transition focus:border-amber-500 focus:ring-2 focus:ring-amber-100";
+const subtleButtonCls = "codex-subtle-button inline-flex items-center justify-center gap-1.5 rounded-lg border border-stone-300 bg-white px-3 py-2 text-xs font-medium text-stone-700 transition hover:border-amber-400 hover:text-amber-800";
+const FONT_STACKS = {
+  Georgia: "Georgia, 'Times New Roman', serif",
+  Garamond: "Garamond, 'Apple Garamond', 'EB Garamond', Georgia, serif",
+  Baskerville: "Baskerville, 'Libre Baskerville', 'Times New Roman', serif",
+  Arial: "Arial, Helvetica, sans-serif",
+  "Courier New": "'Courier New', Courier, monospace"
+};
+const FONT_BASE_SIZES = { Garamond: 14, Baskerville: 13.5, Georgia: 13, Arial: 12.5, "Courier New": 11.5 };
+
+const initialData = {
+  settings: { font: "Georgia", fontSizeMode: "auto", fontSize: 13, titleSize: 22, ratio: "1 / 1.52", wordsPerPage: 300, dark: false, settingsVersion: 3 },
+  cycleTypography: {
+    "cycle-1": { fontSizeMode: "auto", fontSize: 13, titleSize: 22 }
+  },
+  cycles: [
+    {
+      id: "cycle-1",
+      kind: "cycle",
+      title: "Cycle des Cendres",
+      year: "1240",
+      periodId: "period-middle",
+      placeIds: ["place-eldara", "place-korvenie"],
+      characterIds: ["char-aeline", "char-draven"],
+      citation: "« Toute chronique commence par une cendre et finit par une promesse. »",
+      content: "",
+      notes: "Trame générale du cycle, ses enjeux et ses règles implicites.",
+      children: [
+        {
+          id: "book-1",
+          kind: "livre",
+          title: "Livre I · La Route des Cendres",
+          year: "1240",
+          periodId: "period-dynasty-eldara",
+          placeIds: ["place-eldara"],
+          characterIds: ["char-aeline", "char-draven", "char-mael"],
+          citation: "",
+          content: "",
+          notes: "Premier volet du cycle.",
+          children: [
+            {
+              id: "chapter-1",
+              kind: "chapitre",
+              title: "Chapitre 1 · Les braises",
+              year: "1240",
+              periodId: "period-dynasty-eldara",
+              placeIds: ["place-citenelle", "place-vael"],
+              characterIds: ["char-aeline", "char-mael"],
+              citation: "« Les cartes mentent toujours un peu. C’est aux voyageurs de dire où. »",
+              content: "La carte était encore tiède lorsqu’Aëline la déplia sur la table. Son père l’avait rapportée de la cité interdite, roulée dans un morceau de toile noire. Au centre, une route fine traversait la forêt de Vael jusqu’à une passe qu’aucun registre ne mentionnait.\n\nDehors, la pluie effacait les toits de Citenelle. Aëline approcha la flamme de la lampe et vit les contours brunir. Les braises dessinaient un chemin que l’encre avait oublié. Quelqu’un avait donc corrigé la carte après sa fabrication, et ce quelqu’un connaissait la maison mieux qu’elle.\n\nUn pas sonore retentit dans l’escalier. Elle roula le parchemin et sourit à son père, comme si elle n’avait rien vu.",
+              notes: "Scène d’ouverture. Installer le mystère de la carte et la relation entre Aëline et Maël.",
+              children: []
+            },
+            {
+              id: "chapter-2",
+              kind: "chapitre",
+              title: "Chapitre 2 · La passe d’ombre",
+              year: "1241",
+              periodId: "period-dynasty-eldara",
+              placeIds: ["place-passe"],
+              characterIds: ["char-aeline", "char-draven"],
+              citation: "",
+              content: "Au matin, la passe d’Ombre apparut entre deux parois de roche noire. Draven attendait près du cairn, sans bannière ni arme visible. Il connaissait le nom d’Aëline avant qu’elle ne le donne.\n\nLe vent portait une odeur de neige et de métal chaud. Derrière eux, Citenelle semblait déjà appartenir à une autre vie.",
+              notes: "Première rencontre avec Draven.",
+              children: []
+            }
+          ]
+        },
+        {
+          id: "book-2",
+          kind: "livre",
+          title: "Livre II · Les Royaumes de cendre",
+          year: "1244",
+          periodId: "period-dynasty-korvenie",
+          placeIds: ["place-korvenie"],
+          characterIds: ["char-aeline"],
+          citation: "",
+          content: "",
+          notes: "Second volet, à développer.",
+          children: [
+            {
+              id: "chapter-3",
+              kind: "chapitre",
+              title: "Chapitre 1 · Port-Saule",
+              year: "1244",
+              periodId: "period-dynasty-korvenie",
+              placeIds: ["place-port-saule"],
+              characterIds: ["char-aeline"],
+              citation: "",
+              content: "Port-Saule s’éveillait au bruit des cordages et des criées. Aëline cherchait un bateau qui accepterait de la conduire sans lui demander son nom.",
+              notes: "",
+              children: []
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  places: [
+    {
+      id: "place-eldara",
+      title: "Eldara",
+      description: "Royaume des forêts claires et des cités de pierre claire.",
+      notes: "",
+      children: [
+        { id: "place-citenelle", title: "Citenelle", description: "Capitale bâtie autour d’une ancienne tour d’observation.", notes: "", children: [] },
+        {
+          id: "place-vael",
+          title: "Forêt de Vael",
+          description: "Vaste forêt traversée par d’anciens chemins.",
+          notes: "",
+          children: [
+            { id: "place-lac", title: "Lac Miriel", description: "Lac sacré dont la surface conserve les reflets du ciel d’hiver.", notes: "", children: [] }
+          ]
+        }
+      ]
+    },
+    {
+      id: "place-korvenie",
+      title: "Korvénie",
+      description: "Puissance maritime organisée autour de ports libres.",
+      notes: "",
+      children: [
+        { id: "place-port-saule", title: "Port-Saule", description: "Port cosmopolite aux maisons peintes.", notes: "", children: [] }
+      ]
+    },
+    {
+      id: "place-marches",
+      title: "Les Marches",
+      description: "Terres frontalières disputées entre les royaumes.",
+      notes: "",
+      children: [
+        { id: "place-passe", title: "Passe d’Ombre", description: "Passage de montagne réputé impraticable en hiver.", notes: "", children: [] }
+      ]
+    }
+  ],
+  periods: [
+    {
+      id: "period-foundations",
+      title: "Âge des Fondations",
+      start: "-800",
+      end: "-200",
+      region: "Monde",
+      description: "Premières cités et routes communes.",
+      notes: "",
+      children: []
+    },
+    {
+      id: "period-middle",
+      title: "Moyen Âge des Royaumes",
+      start: "800",
+      end: "1500",
+      region: "Monde",
+      description: "Ère des dynasties et des grandes routes.",
+      notes: "",
+      children: [
+        { id: "period-dynasty-eldara", title: "Dynastie des Cendres", start: "1180", end: "1320", region: "Eldara", description: "Règne de la maison de Citenelle.", notes: "", children: [] },
+        { id: "period-dynasty-korvenie", title: "Sultanat de Korvénie", start: "1050", end: "1410", region: "Korvénie", description: "Apogée des ports libres.", notes: "", children: [] },
+        { id: "period-dynasty-marches", title: "Principautés des Marches", start: "1210", end: "1490", region: "Les Marches", description: "Succession de seigneuries frontalières.", notes: "", children: [] }
+      ]
+    },
+    {
+      id: "period-modern",
+      title: "Époque des Lumières",
+      start: "1500",
+      end: "1800",
+      region: "Monde",
+      description: "Réseaux savants et transformations politiques.",
+      notes: "",
+      children: []
+    }
+  ],
+  groups: [
+    { id: "group-route", name: "Compagnie de la Route" },
+    { id: "group-archives", name: "Archives royales" },
+    { id: "group-guides", name: "Guides des Marches" }
+  ],
+  characters: [
+    { id: "char-aeline", name: "Aëline Vey", age: "27", birth: "1213", death: "", occupation: "Cartographe", parents: "Maël Vey et Ysabeau Vey", children: "", originId: "place-citenelle", groupIds: ["group-route", "group-archives"], description: "Cartographe capable de lire les corrections invisibles des anciennes cartes.", notes: "Arc : passer de l’obéissance familiale au choix de sa propre route." },
+    { id: "char-draven", name: "Draven Sorn", age: "41", birth: "1199", death: "", occupation: "Guide de montagne", parents: "Inconnus", children: "", originId: "place-passe", groupIds: ["group-route", "group-guides"], description: "Guide des Marches, lié à un serment ancien.", notes: "" },
+    { id: "char-mael", name: "Maël Vey", age: "56", birth: "1184", death: "", occupation: "Archiviste royal", parents: "", children: "Aëline Vey", originId: "place-citenelle", groupIds: ["group-archives"], description: "Père d’Aëline et gardien discret des archives interdites.", notes: "" }
+  ],
+  images: [
+    { id: "map-1", title: "Royaume d’Eldara", legend: "Forêts, cités et anciennes routes", variant: 0, src: "" },
+    { id: "map-2", title: "Les Marches du Nord", legend: "Relief et passages de montagne", variant: 1, src: "" },
+    { id: "map-3", title: "Cités de Korvénie", legend: "Côtes, ports et routes maritimes", variant: 2, src: "" }
+  ]
+};
+
+function uid(prefix) {
+  return `${prefix}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+}
+
+function cloneInitial() {
+  return JSON.parse(JSON.stringify(initialData));
+}
+
+function getAutoFontSize(font, wordsPerPage = 300, ratio = "1 / 1.52") {
+  const baseSize = FONT_BASE_SIZES[font] || 13;
+  const ratioParts = String(ratio).split("/").map((part) => Number(part.trim()));
+  const pageRatio = ratioParts.length === 2 && ratioParts.every((part) => Number.isFinite(part) && part > 0) ? ratioParts[1] / ratioParts[0] : 1.52;
+  const wordFactor = Math.sqrt(300 / (Number(wordsPerPage) || 300));
+  const ratioFactor = Math.sqrt(pageRatio / 1.52);
+  const size = baseSize * wordFactor * ratioFactor;
+  return Math.min(18, Math.max(10, Math.round(size * 2) / 2));
+}
+
+function findFirstTitleSize(nodes) {
+  for (const node of nodes || []) {
+    if (Number(node.titleSize)) return Number(node.titleSize);
+    const childSize = findFirstTitleSize(node.children || []);
+    if (childSize) return childSize;
+  }
+  return 0;
+}
+
+function migrateSettings(settings, cycles) {
+  const version = Number(settings?.settingsVersion) || 1;
+  const migrated = { ...initialData.settings, ...(settings || {}) };
+  if (version < 2) migrated.wordsPerPage = 300;
+  if (version < 3) {
+    migrated.fontSizeMode = "auto";
+    migrated.fontSize = getAutoFontSize(migrated.font, migrated.wordsPerPage, migrated.ratio);
+    migrated.titleSize = findFirstTitleSize(cycles) || Number(migrated.titleSize) || 22;
+  }
+  migrated.settingsVersion = 3;
+  return migrated;
+}
+
+function normalizeData(parsed) {
+  const base = cloneInitial();
+  const settings = migrateSettings(parsed.settings, parsed.cycles);
+  const merged = {
+    ...base,
+    ...parsed,
+    settings,
+    images: parsed.images || base.images,
+    groups: Array.isArray(parsed.groups) ? parsed.groups : base.groups
+  };
+  const cycleTypography = { ...(parsed.cycleTypography || {}) };
+  for (const cycle of merged.cycles || []) {
+    if (!cycleTypography[cycle.id]) {
+      cycleTypography[cycle.id] = {
+        fontSizeMode: settings.fontSizeMode,
+        fontSize: settings.fontSize,
+        titleSize: settings.titleSize
+      };
+    }
+  }
+  return {
+    ...merged,
+    cycleTypography,
+    characters: (merged.characters || []).map((character) => ({
+      ...character,
+      groupIds: Array.isArray(character.groupIds) ? character.groupIds : []
+    }))
+  };
+}
+
+function loadData() {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY);
+    if (!raw) return cloneInitial();
+    const parsed = JSON.parse(raw);
+    if (!parsed.cycles || !parsed.places || !parsed.periods || !parsed.characters) return cloneInitial();
+    return normalizeData(parsed);
+  } catch (error) {
+    return cloneInitial();
+  }
+}
+
+function countWords(text) {
+  const trimmed = (text || "").trim();
+  return trimmed ? trimmed.split(/\s+/).length : 0;
+}
+
+function paginateText(text, wordsPerPage = 300) {
+  const tokens = (text || "").match(/\S+\s*/g) || [];
+  if (!tokens.length) return [""];
+  const pages = [];
+  for (let index = 0; index < tokens.length; index += wordsPerPage) {
+    pages.push(tokens.slice(index, index + wordsPerPage).join(""));
+  }
+  return pages;
+}
+
+function flattenTree(nodes, depth = 0, parent = null) {
+  return (nodes || []).flatMap((node) => [
+    { ...node, depth, parentId: parent ? parent.id : "" },
+    ...flattenTree(node.children || [], depth + 1, node)
+  ]);
+}
+
+function findNode(nodes, id) {
+  for (const node of nodes || []) {
+    if (node.id === id) return node;
+    const found = findNode(node.children || [], id);
+    if (found) return found;
+  }
+  return null;
+}
+
+function findPath(nodes, id, trail = []) {
+  for (const node of nodes || []) {
+    const nextTrail = [...trail, node];
+    if (node.id === id) return nextTrail;
+    const found = findPath(node.children || [], id, nextTrail);
+    if (found) return found;
+  }
+  return null;
+}
+
+function updateNodeRecursive(nodes, id, updater) {
+  return (nodes || []).map((node) => {
+    if (node.id === id) return updater(node);
+    return { ...node, children: updateNodeRecursive(node.children || [], id, updater) };
+  });
+}
+
+function removeNodeRecursive(nodes, id) {
+  return (nodes || [])
+    .filter((node) => node.id !== id)
+    .map((node) => ({ ...node, children: removeNodeRecursive(node.children || [], id) }));
+}
+
+function addChildRecursive(nodes, parentId, child) {
+  return (nodes || []).map((node) => {
+    if (node.id === parentId) return { ...node, children: [...(node.children || []), child] };
+    return { ...node, children: addChildRecursive(node.children || [], parentId, child) };
+  });
+}
+
+function getLeafNodes(nodes) {
+  return (nodes || []).flatMap((node) => {
+    if (!node.children || node.children.length === 0) return [node];
+    return getLeafNodes(node.children);
+  });
+}
+
+function countNodePages(node, wordsPerPage = 300) {
+  if (!node) return 0;
+  if (node.children && node.children.length) {
+    return node.children.reduce((sum, child) => sum + countNodePages(child, wordsPerPage), 0);
+  }
+  return paginateText(node.content || "", wordsPerPage).length;
+}
+
+function kindLabel(kind) {
+  return { cycle: "Cycle", livre: "Livre", chapitre: "Chapitre", scene: "Scène", detail: "Sous-scène" }[kind] || "Élément";
+}
+
+function nextKind(kind) {
+  return { cycle: "livre", livre: "chapitre", chapitre: "scene", scene: "detail", detail: "detail" }[kind] || "chapitre";
+}
+
+function removeReferenceRecursive(nodes, key, id) {
+  return (nodes || []).map((node) => ({
+    ...node,
+    [key]: (node[key] || []).filter((itemId) => itemId !== id),
+    children: removeReferenceRecursive(node.children || [], key, id)
+  }));
+}
+
+function pdfSafeText(value) {
+  return String(value ?? "")
+    .normalize("NFC")
+    .replace(/[’‘]/g, "'")
+    .replace(/[“”]/g, '"')
+    .replace(/[–—]/g, "-")
+    .replace(/…/g, "...")
+    .replace(/œ/g, "oe")
+    .replace(/Œ/g, "OE")
+    .replace(/\u00a0/g, " ")
+    .replace(/[\r\n\t]/g, " ")
+    .split("")
+    .map((character) => character.charCodeAt(0) <= 255 ? character : "?")
+    .join("");
+}
+
+function pdfLiteral(value) {
+  return `(${pdfSafeText(value).replace(/\\/g, "\\\\").replace(/\(/g, "\\(").replace(/\)/g, "\\)")})`;
+}
+
+function pdfTextWidth(value, size, family = "serif", bold = false) {
+  const text = pdfSafeText(value);
+  if (family === "mono") return text.length * size * 0.6;
+  let units = 0;
+  for (const character of text) {
+    if (" iljI.,'’:;!|".includes(character)) units += 0.28;
+    else if ("mwMW".includes(character)) units += 0.86;
+    else if ("ABCDEFGHJKLMNOPQRSTUVWXYZ".includes(character)) units += 0.64;
+    else units += 0.48;
+  }
+  return units * size * (bold ? 1.06 : 1);
+}
+
+function pdfWrapText(value, maxWidth, size, family = "serif", bold = false) {
+  const lines = [];
+  const paragraphs = String(value || "").replace(/\r/g, "").split("\n");
+  for (const paragraph of paragraphs) {
+    if (!paragraph.trim()) {
+      lines.push("");
+      continue;
+    }
+    const words = paragraph.trim().split(/\s+/);
+    let line = "";
+    for (let word of words) {
+      const candidate = line ? `${line} ${word}` : word;
+      if (pdfTextWidth(candidate, size, family, bold) <= maxWidth) {
+        line = candidate;
+        continue;
+      }
+      if (line) {
+        lines.push(line);
+        line = "";
+      }
+      while (pdfTextWidth(word, size, family, bold) > maxWidth) {
+        let chunk = "";
+        for (const character of word) {
+          if (chunk && pdfTextWidth(chunk + character, size, family, bold) > maxWidth) break;
+          chunk += character;
+        }
+        lines.push(chunk);
+        word = word.slice(chunk.length);
+      }
+      line = word;
+    }
+    if (line) lines.push(line);
+  }
+  return lines;
+}
+
+function pdfFitText(value, maxWidth, size, family = "serif") {
+  let text = pdfSafeText(value);
+  if (pdfTextWidth(text, size, family) <= maxWidth) return text;
+  while (text.length > 1 && pdfTextWidth(`${text}...`, size, family) > maxWidth) text = text.slice(0, -1);
+  return `${text.trimEnd()}...`;
+}
+
+function pdfTextCommand(value, x, y, options = {}) {
+  const { font = "F1", size = 11, color = [0.12, 0.11, 0.1] } = options;
+  return `BT ${color.join(" ")} rg /${font} ${size} Tf 1 0 0 1 ${x.toFixed(2)} ${y.toFixed(2)} Tm ${pdfLiteral(value)} Tj ET`;
+}
+
+function pdfPageRatio(value) {
+  const parts = String(value || "1 / 1.52").split("/").map((part) => Number(part.trim()));
+  return parts.length === 2 && parts.every((part) => Number.isFinite(part) && part > 0) ? parts[1] / parts[0] : 1.52;
+}
+
+function buildBookPdf({ book, chapters, author, settings, bodyFontSize, titleFontSize }) {
+  const width = 420;
+  const height = Math.round(width * pdfPageRatio(settings.ratio));
+  const marginX = 42;
+  const marginTop = 42;
+  const marginBottom = 46;
+  const contentWidth = width - marginX * 2;
+  const family = settings.font === "Arial" ? "sans" : settings.font === "Courier New" ? "mono" : "serif";
+  const bodySize = Math.max(8.5, (Number(bodyFontSize) || 13) * 0.85);
+  const leading = bodySize * 1.5;
+  const chapterSize = Math.max(14, (Number(titleFontSize) || 22) * 0.9);
+  const contentPages = [];
+  const summaryEntries = [];
+
+  for (const chapter of chapters) {
+    let page = { commands: [] };
+    contentPages.push(page);
+    summaryEntries.push({ title: chapter.title || "Sans titre", page: contentPages.length });
+    let y = height - marginTop;
+    const titleLines = pdfWrapText(chapter.title || "Sans titre", contentWidth, chapterSize, family, true);
+    for (const line of titleLines) {
+      page.commands.push(pdfTextCommand(line, marginX, y, { font: "F2", size: chapterSize }));
+      y -= chapterSize * 1.25;
+    }
+    if (chapter.citation) {
+      y -= 7;
+      const citationSize = bodySize * 0.88;
+      const citationLines = pdfWrapText(chapter.citation, contentWidth - 16, citationSize, family);
+      for (const line of citationLines) {
+        page.commands.push(pdfTextCommand(line, marginX + 12, y, { font: "F3", size: citationSize, color: [0.32, 0.29, 0.25] }));
+        y -= citationSize * 1.4;
+      }
+    }
+    y -= leading * 0.8;
+    const lines = pdfWrapText(chapter.content || "", contentWidth, bodySize, family);
+    for (const line of lines) {
+      if (y < marginBottom) {
+        page = { commands: [] };
+        page.commands.push(pdfTextCommand(chapter.title || "", marginX, height - 26, { font: "F3", size: 8, color: [0.38, 0.35, 0.31] }));
+        contentPages.push(page);
+        y = height - marginTop - 10;
+      }
+      if (line) page.commands.push(pdfTextCommand(line, marginX, y, { size: bodySize }));
+      y -= line ? leading : leading * 0.55;
+    }
+  }
+
+  contentPages.forEach((page, index) => {
+    const label = String(index + 1);
+    const labelWidth = pdfTextWidth(label, 9, family);
+    page.commands.push(pdfTextCommand(label, (width - labelWidth) / 2, 22, { size: 9, color: [0.35, 0.32, 0.29] }));
+  });
+
+  const cover = { commands: [] };
+  const coverSize = 26;
+  const coverLines = pdfWrapText(book.title || "Livre sans titre", width - 140, coverSize, family, true);
+  let coverY = height * 0.64;
+  for (const line of coverLines) {
+    const lineWidth = pdfTextWidth(line, coverSize, family, true);
+    cover.commands.push(pdfTextCommand(line, (width - lineWidth) / 2, coverY, { font: "F2", size: coverSize }));
+    coverY -= 34;
+  }
+  if (author) {
+    coverY -= 22;
+    const authorLines = pdfWrapText(author, width - 140, 13, family);
+    for (const line of authorLines) {
+      const lineWidth = pdfTextWidth(line, 13, family);
+      cover.commands.push(pdfTextCommand(line, (width - lineWidth) / 2, coverY, { font: "F3", size: 13, color: [0.28, 0.25, 0.22] }));
+      coverY -= 19;
+    }
+  }
+
+  const summaryPage = { commands: [] };
+  summaryPage.commands.push(pdfTextCommand("Sommaire", marginX, height - 58, { font: "F2", size: 24 }));
+  const summaryLeading = Math.min(17, (height - 150) / Math.max(1, summaryEntries.length));
+  const summarySize = Math.max(5.5, Math.min(11, summaryLeading / 1.45));
+  let summaryY = height - 94;
+  if (!summaryEntries.length) {
+    summaryPage.commands.push(pdfTextCommand("Aucun chapitre", marginX, summaryY, { font: "F3", size: 11, color: [0.35, 0.32, 0.29] }));
+  }
+  for (const entry of summaryEntries) {
+    const label = String(entry.page);
+    const title = pdfFitText(entry.title, contentWidth - 34, summarySize, family);
+    summaryPage.commands.push(pdfTextCommand(title, marginX, summaryY, { size: summarySize }));
+    const labelWidth = pdfTextWidth(label, summarySize, family, true);
+    summaryPage.commands.push(pdfTextCommand(label, width - marginX - labelWidth, summaryY, { font: "F2", size: summarySize }));
+    summaryY -= summaryLeading;
+  }
+
+  const pdfPages = [cover, ...contentPages, summaryPage, { commands: [] }];
+  const pageIds = pdfPages.map((_, index) => 6 + index * 2);
+  const objects = new Map();
+  const fontNames = family === "sans" ? ["Helvetica", "Helvetica-Bold", "Helvetica-Oblique"] : family === "mono" ? ["Courier", "Courier-Bold", "Courier-Oblique"] : ["Times-Roman", "Times-Bold", "Times-Italic"];
+  objects.set(1, "<< /Type /Catalog /Pages 2 0 R >>");
+  objects.set(2, `<< /Type /Pages /Kids [${pageIds.map((id) => `${id} 0 R`).join(" ")}] /Count ${pdfPages.length} >>`);
+  fontNames.forEach((fontName, index) => objects.set(3 + index, `<< /Type /Font /Subtype /Type1 /BaseFont /${fontName} /Encoding /WinAnsiEncoding >>`));
+  pdfPages.forEach((page, index) => {
+    const pageId = pageIds[index];
+    const contentId = pageId + 1;
+    const content = page.commands.join("\n");
+    objects.set(pageId, `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${width} ${height}] /Resources << /Font << /F1 3 0 R /F2 4 0 R /F3 5 0 R >> >> /Contents ${contentId} 0 R >>`);
+    objects.set(contentId, `<< /Length ${content.length} >>\nstream\n${content}\nendstream`);
+  });
+
+  let pdf = "%PDF-1.4\n%\xE2\xE3\xCF\xD3\n";
+  const offsets = [0];
+  const maxId = 5 + pdfPages.length * 2;
+  for (let id = 1; id <= maxId; id += 1) {
+    offsets[id] = pdf.length;
+    pdf += `${id} 0 obj\n${objects.get(id)}\nendobj\n`;
+  }
+  const xrefOffset = pdf.length;
+  pdf += `xref\n0 ${maxId + 1}\n0000000000 65535 f \n`;
+  for (let id = 1; id <= maxId; id += 1) pdf += `${String(offsets[id]).padStart(10, "0")} 00000 n \n`;
+  pdf += `trailer\n<< /Size ${maxId + 1} /Root 1 0 R >>\nstartxref\n${xrefOffset}\n%%EOF`;
+  const bytes = new Uint8Array(pdf.length);
+  for (let index = 0; index < pdf.length; index += 1) bytes[index] = pdf.charCodeAt(index) & 255;
+  return new Blob([bytes], { type: "application/pdf" });
+}
+
+function pdfFilename(value) {
+  const slug = String(value || "livre").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+  return `${slug || "livre"}.pdf`;
+}
+
+function downloadBlob(blob, filename) {
+  const url = URL.createObjectURL(blob);
+  const anchor = document.createElement("a");
+  anchor.href = url;
+  anchor.download = filename;
+  anchor.click();
+  setTimeout(() => URL.revokeObjectURL(url), 0);
+}
+
+function Icon({ name, size = 16, className = "" }) {
+  const common = { fill: "none", stroke: "currentColor", strokeWidth: 1.8, strokeLinecap: "round", strokeLinejoin: "round" };
+  const paths = {
+    plus: <><path d="M12 5v14M5 12h14" /></>,
+    trash: <><path d="M4 7h16M9 7V4h6v3M7 7l1 13h8l1-13M10 11v5M14 11v5" /></>,
+    chevron: <><path d="m9 6 6 6-6 6" /></>,
+    down: <><path d="m6 9 6 6 6-6" /></>,
+    left: <><path d="m15 18-6-6 6-6" /></>,
+    right: <><path d="m9 18 6-6-6-6" /></>,
+    book: <><path d="M4 5.5A2.5 2.5 0 0 1 6.5 3H11v16H6.5A2.5 2.5 0 0 0 4 21.5zM20 5.5A2.5 2.5 0 0 0 17.5 3H13v16h4.5a2.5 2.5 0 0 1 2.5 2.5z" /></>,
+    folder: <><path d="M3 7V5h7l2 2h9v12H3z" /></>,
+    file: <><path d="M6 3h8l4 4v14H6zM14 3v5h5M9 13h6M9 17h6" /></>,
+    pin: <><path d="M20 10c0 5-8 11-8 11S4 15 4 10a8 8 0 1 1 16 0Z" /><circle cx="12" cy="10" r="2.5" /></>,
+    clock: <><circle cx="12" cy="12" r="9" /><path d="M12 7v5l3 2" /></>,
+    users: <><circle cx="9" cy="8" r="3" /><path d="M3 20v-2a6 6 0 0 1 12 0v2M16 5a3 3 0 0 1 0 6M17 14a5 5 0 0 1 4 5v1" /></>,
+    image: <><rect x="3" y="4" width="18" height="16" rx="2" /><circle cx="9" cy="10" r="2" /><path d="m3 17 5-4 4 3 4-5 5 6" /></>,
+    edit: <><path d="m4 16-1 5 5-1L20 8l-4-4zM14 6l4 4" /></>,
+    download: <><path d="M12 3v12m-5-5 5 5 5-5M4 20h16" /></>,
+    upload: <><path d="M12 16V4m-5 5 5-5 5 5M4 20h16" /></>,
+    search: <><circle cx="10.5" cy="10.5" r="6.5" /><path d="m16 16 5 5" /></>,
+    feather: <><path d="M20 4c-7 0-12 4-12 10l-4 6M8 14h7M12 10h5M14 4h6v6" /></>,
+    moon: <><path d="M20 15.5A8.5 8.5 0 0 1 8.5 4 8.5 8.5 0 1 0 20 15.5Z" /></>,
+    sun: <><circle cx="12" cy="12" r="4" /><path d="M12 2v2M12 20v2M2 12h2M20 12h2M5 5l1.5 1.5M17.5 17.5 19 19M19 5l-1.5 1.5M6.5 17.5 5 19" /></>,
+    check: <><path d="m5 12 4 4L19 6" /></>,
+    x: <><path d="m6 6 12 12M18 6 6 18" /></>,
+    cards: <><rect x="5" y="5" width="14" height="14" rx="2" /><path d="M8 2h12v12M2 8v12h12" /></>
+  };
+  return <svg width={size} height={size} viewBox="0 0 24 24" className={className} {...common}>{paths[name] || paths.file}</svg>;
+}
+
+function Field({ label, children, hint }) {
+  return (
+    <div className="block">
+      <span className="mb-1.5 block text-[11px] font-semibold uppercase tracking-[0.08em] text-stone-500">{label}</span>
+      {children}
+      {hint && <span className="mt-1 block text-[10px] text-stone-400">{hint}</span>}
+    </div>
+  );
+}
+
+function TreeBranch({ nodes, depth = 0, selectedId, onSelect, onAdd, onRemove, expanded, onToggle, icon = "file", badge }) {
+  return (nodes || []).map((node) => {
+    const hasChildren = node.children && node.children.length > 0;
+    const isOpen = expanded[node.id] !== false;
+    const selected = selectedId === node.id;
+    return (
+      <div key={node.id}>
+        <div
+          className={`group flex min-h-9 items-center rounded-lg pr-1 text-sm transition ${selected ? "bg-amber-100 text-amber-950" : "text-stone-700 hover:bg-stone-200/70"}`}
+          style={{ paddingLeft: `${5 + depth * 13}px` }}
+        >
+          <button
+            className={`flex h-7 w-5 shrink-0 items-center justify-center text-stone-400 ${hasChildren ? "hover:text-stone-800" : "invisible"}`}
+            onClick={() => onToggle(node.id)}
+            aria-label={isOpen ? "Replier" : "Déplier"}
+          >
+            <span className="transition-transform" style={{ transform: isOpen ? "rotate(90deg)" : "none" }}><Icon name="chevron" size={13} /></span>
+          </button>
+          <button className="flex min-w-0 flex-1 items-center gap-2 py-2 text-left" onClick={() => onSelect(node.id)}>
+            <Icon name={icon} size={14} className={selected ? "text-amber-700" : "text-stone-400"} />
+            <span className="truncate">{node.title || node.name || "Sans titre"}</span>
+            {badge && <span className="ml-auto pr-1 text-[9px] text-stone-400">{badge(node)}</span>}
+          </button>
+          <div className="flex shrink-0 items-center opacity-0 transition group-hover:opacity-100">
+            <button className="rounded p-1 text-stone-400 hover:bg-white hover:text-amber-700" onClick={() => onAdd(node.id)} title="Ajouter un élément enfant"><Icon name="plus" size={13} /></button>
+            <button className="rounded p-1 text-stone-400 hover:bg-white hover:text-red-600" onClick={() => onRemove(node.id)} title="Supprimer"><Icon name="trash" size={13} /></button>
+          </div>
+        </div>
+        {hasChildren && isOpen && (
+          <TreeBranch nodes={node.children} depth={depth + 1} selectedId={selectedId} onSelect={onSelect} onAdd={onAdd} onRemove={onRemove} expanded={expanded} onToggle={onToggle} icon={icon} badge={badge} />
+        )}
+      </div>
+    );
+  });
+}
+
+function MultiSelect({ items, selectedIds = [], onChange, emptyLabel }) {
+  const selected = selectedIds || [];
+  const toggle = (id) => onChange(selected.includes(id) ? selected.filter((item) => item !== id) : [...selected, id]);
+  if (!items.length) return <p className="rounded-lg bg-stone-100 p-3 text-xs text-stone-400">{emptyLabel}</p>;
+  return (
+    <div className="max-h-36 space-y-0.5 overflow-y-auto rounded-lg border border-stone-200 bg-white p-2 codex-scroll">
+      {items.map((item) => (
+        <label key={item.id} className="flex cursor-pointer items-center gap-2 rounded px-1.5 py-1 text-xs text-stone-700 hover:bg-amber-50" style={{ paddingLeft: `${6 + (item.depth || 0) * 10}px` }}>
+          <input type="checkbox" className="accent-amber-700" checked={selected.includes(item.id)} onChange={() => toggle(item.id)} />
+          <span className="truncate">{item.title || item.name}</span>
+        </label>
+      ))}
+    </div>
+  );
+}
+
+function MapIllustration({ variant = 0 }) {
+  const configs = [
+    { bg: "#e8dfc9", land: "#c8d4b5", water: "#a9c6cf", ink: "#596c55", accent: "#9a6845", label: "ELDARA" },
+    { bg: "#e5e1d8", land: "#c6c2b5", water: "#b4c8ce", ink: "#66645e", accent: "#766b8d", label: "LES MARCHES" },
+    { bg: "#e6ddca", land: "#d5c49f", water: "#9fbfc9", ink: "#6e6247", accent: "#3f7d7a", label: "KORVÉNIE" }
+  ];
+  const c = configs[variant % configs.length];
+  const landPaths = [
+    "M80 80 250 45l90 65 120-35 170 85-45 95 55 80-130 100-145-35-85 55-155-70 35-105z",
+    "M40 140 180 65l120 40 85-55 160 70 95 15 65 120-80 65-20 110-160-25-95 55-130-80-145 20z",
+    "M130 55 300 85l65 60 145-30 130 95-50 65 60 105-170 65-110-50-120 35-95-95 40-100z"
+  ];
+  return (
+    <svg viewBox="0 0 800 500" className="h-full w-full" role="img" aria-label={`Carte illustrée ${c.label}`}>
+      <rect width="800" height="500" fill={c.water} />
+      <g opacity="0.18" stroke="#fff"><path d="M0 80h800M0 160h800M0 240h800M0 320h800M0 400h800M100 0v500M200 0v500M300 0v500M400 0v500M500 0v500M600 0v500M700 0v500" /></g>
+      <path d={landPaths[variant % landPaths.length]} fill={c.land} stroke={c.ink} strokeWidth="4" />
+      <path d="M180 130c120 30 80 130 210 150s170-40 250 30M260 90c-20 100 80 140 40 260M520 120c-70 80 30 140-30 250" fill="none" stroke={c.water} strokeWidth="10" opacity="0.9" />
+      <g fill={c.ink} opacity="0.55">
+        {[0, 1, 2, 3, 4, 5].map((n) => <path key={n} d={`M${210 + n * 55} ${250 + (n % 2) * 35}l18-38 18 38z`} />)}
+      </g>
+      <g fill={c.accent} stroke="#fff" strokeWidth="3">
+        <circle cx="300" cy="210" r="10" /><circle cx="510" cy="290" r="10" /><circle cx="410" cy="145" r="10" />
+      </g>
+      <g fontFamily="Georgia, serif" fill={c.ink} textAnchor="middle">
+        <text x="400" y="65" fontSize="28" letterSpacing="8">{c.label}</text>
+        <text x="300" y="190" fontSize="16">Citenelle</text>
+        <text x="530" y="325" fontSize="16">Port-Saule</text>
+        <text x="410" y="125" fontSize="15">Vael</text>
+      </g>
+      <g transform="translate(700 405)" stroke={c.ink} fill="none" strokeWidth="2">
+        <circle r="38" /><path d="M0-50V50M-50 0H50M0-50l8 50-8 50-8-50z" fill={c.ink} /><text x="0" y="-58" textAnchor="middle" fill={c.ink} stroke="none" fontSize="16">N</text>
+      </g>
+      <rect x="12" y="12" width="776" height="476" fill="none" stroke={c.ink} strokeWidth="2" opacity="0.45" />
+    </svg>
+  );
+}
+
+function Timeline({ periods, wordsPerPage, selectedPeriodId, onSelect }) {
+  const flat = flattenTree(periods);
+  const timed = flat.filter((item) => Number.isFinite(Number(item.start)) && Number.isFinite(Number(item.end)));
+  if (!timed.length) return <div className="border-t border-stone-300 bg-[#f6f3ed] codex-timeline p-4 text-xs text-stone-400">Ajoutez des dates aux périodes pour afficher la frise.</div>;
+  const values = timed.flatMap((item) => [Number(item.start), Number(item.end)]);
+  const min = Math.min(...values);
+  const max = Math.max(...values);
+  const span = Math.max(1, max - min);
+  const position = (year) => ((Number(year) - min) / span) * 100;
+  const ticks = Array.from({ length: 6 }, (_, index) => Math.round(min + (span * index) / 5));
+  const regions = [...new Set(timed.map((item) => item.region).filter((region) => region && region !== "Monde"))];
+  const colors = { Eldara: "#b57a45", Korvénie: "#4f8580", "Les Marches": "#7b6f92" };
+  const roots = periods.filter((item) => Number.isFinite(Number(item.start)) && Number.isFinite(Number(item.end)));
+  return (
+    <div className="shrink-0 border-t border-stone-300 bg-[#f7f4ee] codex-timeline px-4 py-3">
+      <div className="mb-2 flex items-center justify-between">
+        <div className="flex items-center gap-2 text-xs font-semibold text-stone-700"><Icon name="clock" size={14} /> Frise temporelle</div>
+        <span className="text-[10px] text-stone-400">Cliquez une période pour ouvrir sa fiche · {wordsPerPage} mots/page</span>
+      </div>
+      <div className="flex justify-between text-[9px] tabular-nums text-stone-400">{ticks.map((tick) => <span key={tick}>{tick}</span>)}</div>
+      <div className="relative mt-1 h-6 overflow-hidden rounded bg-stone-200/70">
+        {roots.map((period) => (
+          <button
+            key={period.id}
+            onClick={() => onSelect(period.id)}
+            title={period.title}
+            className={`absolute top-1 h-4 truncate rounded-sm px-1 text-left text-[9px] text-white ${selectedPeriodId === period.id ? "ring-2 ring-amber-500" : ""}`}
+            style={{ left: `${position(period.start)}%`, width: `${Math.max(2, position(period.end) - position(period.start))}%`, backgroundColor: "#615d55" }}
+          >{period.title}</button>
+        ))}
+      </div>
+      <div className="mt-1 space-y-1">
+        {regions.map((region) => (
+          <div key={region} className="grid grid-cols-[82px_1fr] items-center gap-2">
+            <span className="truncate text-[10px] font-medium text-stone-500">{region}</span>
+            <div className="relative h-6 rounded-sm bg-stone-200/50" style={{ backgroundImage: "linear-gradient(to right, rgba(120,113,108,.12) 1px, transparent 1px)", backgroundSize: "20% 100%" }}>
+              {timed.filter((item) => item.region === region).map((period) => (
+                <button
+                  key={period.id}
+                  onClick={() => onSelect(period.id)}
+                  title={`${period.title} · ${period.start}–${period.end}`}
+                  className={`absolute top-1 h-4 truncate rounded-sm px-1.5 text-left text-[9px] text-white shadow-sm transition hover:brightness-110 ${selectedPeriodId === period.id ? "ring-2 ring-amber-500" : ""}`}
+                  style={{ left: `${position(period.start)}%`, width: `${Math.max(2, position(period.end) - position(period.start))}%`, backgroundColor: colors[region] || "#78716c" }}
+                >{period.title}</button>
+              ))}
+            </div>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+function CreationEditor({ target, data, onUpdate, onDelete, onSelectNode, onAddGroup }) {
+  const [newGroupName, setNewGroupName] = useState("");
+  useEffect(() => setNewGroupName(""), [target?.type, target?.id]);
+  if (!target) return <div className="p-8 text-sm text-stone-500">Sélectionnez un élément pour ouvrir sa fiche.</div>;
+  let item = null;
+  if (target.type === "character") item = data.characters.find((character) => character.id === target.id);
+  if (target.type === "place") item = findNode(data.places, target.id);
+  if (target.type === "period") item = findNode(data.periods, target.id);
+  if (target.type === "node") item = findNode(data.cycles, target.id);
+  if (!item) return <div className="p-8 text-sm text-stone-500">Cet élément n’existe plus.</div>;
+
+  const title = target.type === "character" ? item.name : item.title;
+  const typeLabel = { character: "Personnage", place: "Lieu", period: "Période", node: kindLabel(item.kind) }[target.type];
+  const placeOptions = flattenTree(data.places);
+  const periodOptions = flattenTree(data.periods);
+  const parentOptions = target.type === "place" ? placeOptions : periodOptions;
+  const actualParentId = parentOptions.find((option) => option.id === item.id)?.parentId || "";
+  const submitGroup = () => {
+    const name = newGroupName.trim();
+    if (!name || target.type !== "character") return;
+    onAddGroup(target.id, name);
+    setNewGroupName("");
+  };
+
+  return (
+    <div className="mx-auto flex min-h-full w-full max-w-[650px] flex-col bg-white px-10 py-8 text-stone-900 page-shadow">
+      <div className="mb-7 flex items-start justify-between border-b border-stone-200 pb-5">
+        <div>
+          <div className="mb-2 text-[10px] font-semibold uppercase tracking-[0.18em] text-amber-700">Fiche de création · {typeLabel}</div>
+          <h2 className="font-serif text-3xl">{title || "Sans titre"}</h2>
+        </div>
+        <button onClick={() => onDelete(target)} className="rounded-lg p-2 text-stone-400 transition hover:bg-red-50 hover:text-red-600" title="Supprimer cet élément"><Icon name="trash" size={17} /></button>
+      </div>
+
+      {target.type === "character" && (
+        <div className="space-y-5">
+          <div className="grid grid-cols-2 gap-4">
+            <div className="col-span-2"><Field label="Nom"><input className={inputCls} value={item.name || ""} onChange={(e) => onUpdate(target, { name: e.target.value })} /></Field></div>
+            <Field label="Âge"><input type="number" className={inputCls} value={item.age || ""} onChange={(e) => onUpdate(target, { age: e.target.value })} /></Field>
+            <Field label="Occupation"><input className={inputCls} value={item.occupation || ""} onChange={(e) => onUpdate(target, { occupation: e.target.value })} /></Field>
+            <Field label="Date de naissance"><input className={inputCls} value={item.birth || ""} onChange={(e) => onUpdate(target, { birth: e.target.value })} /></Field>
+            <Field label="Date de décès"><input className={inputCls} value={item.death || ""} onChange={(e) => onUpdate(target, { death: e.target.value })} placeholder="Si applicable" /></Field>
+            <div className="col-span-2"><Field label="Lieu d’origine"><select className={inputCls} value={item.originId || ""} onChange={(e) => onUpdate(target, { originId: e.target.value })}><option value="">Non défini</option>{placeOptions.map((place) => <option key={place.id} value={place.id}>{" ".repeat(place.depth * 2)}{place.title}</option>)}</select></Field></div>
+            <div className="col-span-2">
+              <Field label="Groupes" hint="Sélectionnez plusieurs groupes ou créez-en un nouveau.">
+                <MultiSelect items={(data.groups || []).map((group) => ({ id: group.id, title: group.name }))} selectedIds={item.groupIds || []} onChange={(groupIds) => onUpdate(target, { groupIds })} emptyLabel="Aucun groupe existant. Ajoutez le premier ci-dessous." />
+                <div className="mt-2 flex gap-2">
+                  <input className={inputCls} value={newGroupName} onChange={(e) => setNewGroupName(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); submitGroup(); } }} placeholder="Nom du nouveau groupe" />
+                  <button type="button" className={`${subtleButtonCls} shrink-0`} onClick={submitGroup} disabled={!newGroupName.trim()}><Icon name="plus" size={14} /> Ajouter un groupe</button>
+                </div>
+              </Field>
+            </div>
+            <Field label="Parents"><input className={inputCls} value={item.parents || ""} onChange={(e) => onUpdate(target, { parents: e.target.value })} /></Field>
+            <Field label="Enfants"><input className={inputCls} value={item.children || ""} onChange={(e) => onUpdate(target, { children: e.target.value })} /></Field>
+          </div>
+          <Field label="Description"><textarea className={`${inputCls} min-h-28 resize-y leading-6`} value={item.description || ""} onChange={(e) => onUpdate(target, { description: e.target.value })} /></Field>
+          <Field label="Notes de création"><textarea className={`${inputCls} min-h-32 resize-y leading-6`} value={item.notes || ""} onChange={(e) => onUpdate(target, { notes: e.target.value })} placeholder="Arc narratif, voix, secrets, relations…" /></Field>
+        </div>
+      )}
+
+      {(target.type === "place" || target.type === "period") && (
+        <div className="space-y-5">
+          <Field label={target.type === "place" ? "Nom du lieu" : "Nom de la période"}><input className={inputCls} value={item.title || ""} onChange={(e) => onUpdate(target, { title: e.target.value })} /></Field>
+          <div className="grid grid-cols-2 gap-4">
+            <Field label="Élément parent"><select className={inputCls} value={actualParentId} onChange={(e) => onUpdate(target, { parentId: e.target.value })}><option value="">Racine</option>{parentOptions.filter((option) => option.id !== item.id && !findNode(item.children || [], option.id)).map((option) => <option key={option.id} value={option.id}>{" ".repeat(option.depth * 2)}{option.title}</option>)}</select></Field>
+            {target.type === "period" ? <Field label="Région"><input className={inputCls} value={item.region || ""} onChange={(e) => onUpdate(target, { region: e.target.value })} /></Field> : <Field label="Type"><input className={inputCls} value="Lieu" disabled /></Field>}
+            {target.type === "period" && <><Field label="Début"><input type="number" className={inputCls} value={item.start || ""} onChange={(e) => onUpdate(target, { start: e.target.value })} /></Field><Field label="Fin"><input type="number" className={inputCls} value={item.end || ""} onChange={(e) => onUpdate(target, { end: e.target.value })} /></Field></>}
+          </div>
+          <Field label="Description"><textarea className={`${inputCls} min-h-28 resize-y leading-6`} value={item.description || ""} onChange={(e) => onUpdate(target, { description: e.target.value })} /></Field>
+          <Field label="Rédiger sur cet élément"><textarea className={`${inputCls} min-h-40 resize-y leading-6`} value={item.notes || ""} onChange={(e) => onUpdate(target, { notes: e.target.value })} placeholder="Histoire, géographie, coutumes, enjeux…" /></Field>
+        </div>
+      )}
+
+      {target.type === "node" && (
+        <div className="space-y-5">
+          <div className="grid grid-cols-2 gap-4">
+            <div className="col-span-2"><Field label="Titre"><input className={inputCls} value={item.title || ""} onChange={(e) => onUpdate(target, { title: e.target.value })} /></Field></div>
+            <Field label="Niveau"><select className={inputCls} value={item.kind} onChange={(e) => onUpdate(target, { kind: e.target.value })}>{["cycle", "livre", "chapitre", "scene", "detail"].map((kind) => <option key={kind} value={kind}>{kindLabel(kind)}</option>)}</select></Field>
+            <Field label="Année"><input className={inputCls} value={item.year || ""} onChange={(e) => onUpdate(target, { year: e.target.value })} /></Field>
+            <div className="col-span-2"><Field label="Période"><select className={inputCls} value={item.periodId || ""} onChange={(e) => onUpdate(target, { periodId: e.target.value })}><option value="">Non définie</option>{periodOptions.map((period) => <option key={period.id} value={period.id}>{" ".repeat(period.depth * 2)}{period.title}</option>)}</select></Field></div>
+          </div>
+          <Field label="Citation / en-tête"><textarea className={`${inputCls} min-h-20 resize-y`} value={item.citation || ""} onChange={(e) => onUpdate(target, { citation: e.target.value })} /></Field>
+          <Field label="Notes de création"><textarea className={`${inputCls} min-h-48 resize-y leading-6`} value={item.notes || ""} onChange={(e) => onUpdate(target, { notes: e.target.value })} placeholder="Intention, contenu, références, points à développer…" /></Field>
+          {item.children && item.children.length > 0 && <div><span className="mb-2 block text-[11px] font-semibold uppercase tracking-wide text-stone-500">Éléments enfants</span><div className="space-y-1">{item.children.map((child) => <button key={child.id} onClick={() => onSelectNode(child.id)} className="flex w-full items-center gap-2 rounded-lg bg-stone-50 px-3 py-2 text-left text-sm hover:bg-amber-50"><Icon name="file" size={14} />{child.title}</button>)}</div></div>}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function App() {
+  const [data, setData] = useState(loadData);
+  const [selectedId, setSelectedId] = useState("chapter-1");
+  const [centerTab, setCenterTab] = useState("redaction");
+  const [creationTarget, setCreationTarget] = useState({ type: "node", id: "chapter-1" });
+  const [rightTab, setRightTab] = useState("lieux");
+  const [rightSelection, setRightSelection] = useState({ type: "place", id: "place-eldara" });
+  const [expanded, setExpanded] = useState({});
+  const [pageIndex, setPageIndex] = useState(0);
+  const [saveStatus, setSaveStatus] = useState("Sauvegardé");
+  const [exportStatus, setExportStatus] = useState("");
+  const [characterSearch, setCharacterSearch] = useState("");
+  const [cardIndex, setCardIndex] = useState(0);
+  const importRef = useRef(null);
+  const imageRef = useRef(null);
+
+  useEffect(() => {
+    setSaveStatus("Enregistrement…");
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
+      setSaveStatus("Sauvegardé");
+    } catch (error) {
+      setSaveStatus("Stockage local saturé");
+    }
+  }, [data]);
+
+  const selected = findNode(data.cycles, selectedId) || getLeafNodes(data.cycles)[0];
+  const selectedPath = selected ? findPath(data.cycles, selected.id) : null;
+  const currentBook = selectedPath ? [...selectedPath].reverse().find((node) => node.kind === "livre") || selectedPath[0] : null;
+  const bookLeaves = currentBook ? getLeafNodes([currentBook]) : [];
+  const currentCycleId = selectedPath?.[0]?.id || data.cycles[0]?.id;
+  const cycleTypography = (data.cycleTypography || {})[currentCycleId] || {
+    fontSizeMode: data.settings.fontSizeMode || "auto",
+    fontSize: data.settings.fontSize || 13,
+    titleSize: data.settings.titleSize || 22
+  };
+  const wordsPerPage = Number(data.settings.wordsPerPage) || 300;
+  const autoFontSize = getAutoFontSize(data.settings.font, wordsPerPage, data.settings.ratio);
+  const bodyFontSize = cycleTypography.fontSizeMode === "manual" ? Number(cycleTypography.fontSize) || autoFontSize : autoFontSize;
+  const titleFontSize = Number(cycleTypography.titleSize) || 22;
+  const pages = useMemo(() => paginateText(selected && !selected.children?.length ? selected.content : "", wordsPerPage), [selected?.id, selected?.content, wordsPerPage]);
+  const isLeaf = selected && (!selected.children || selected.children.length === 0);
+  const totalBookPages = bookLeaves.reduce((sum, node) => sum + countNodePages(node, wordsPerPage), 0);
+  const selectedLeafIndex = bookLeaves.findIndex((node) => node.id === selected?.id);
+  const previousPages = selectedLeafIndex > 0 ? bookLeaves.slice(0, selectedLeafIndex).reduce((sum, node) => sum + countNodePages(node, wordsPerPage), 0) : 0;
+  const globalPage = isLeaf && selectedLeafIndex >= 0 ? previousPages + Math.min(pageIndex + 1, pages.length) : 0;
+  const placeItems = flattenTree(data.places);
+  const periodItems = flattenTree(data.periods);
+  const rightSelectedItem = rightSelection.type === "place" ? findNode(data.places, rightSelection.id) : findNode(data.periods, rightSelection.id);
+  const filteredCharacters = data.characters.filter((character) => {
+    const groupNames = (character.groupIds || []).map((id) => (data.groups || []).find((group) => group.id === id)?.name || "").join(" ");
+    return `${character.name} ${character.occupation} ${groupNames}`.toLowerCase().includes(characterSearch.toLowerCase());
+  });
+
+  useEffect(() => {
+    if (pageIndex >= pages.length) setPageIndex(Math.max(0, pages.length - 1));
+  }, [pages.length, pageIndex]);
+
+  useEffect(() => {
+    if (cardIndex >= data.images.length) setCardIndex(Math.max(0, data.images.length - 1));
+  }, [data.images.length, cardIndex]);
+
+  const toggleExpanded = (id) => setExpanded((prev) => ({ ...prev, [id]: prev[id] === false }));
+  const updateSettings = (patch) => setData((prev) => ({
+    ...prev,
+    settings: { ...migrateSettings(prev.settings, prev.cycles), ...patch }
+  }));
+  const updateTypography = (patch) => setData((prev) => {
+    if (!currentCycleId) return prev;
+    const current = (prev.cycleTypography || {})[currentCycleId] || {
+      fontSizeMode: prev.settings.fontSizeMode || "auto",
+      fontSize: prev.settings.fontSize || autoFontSize,
+      titleSize: prev.settings.titleSize || 22
+    };
+    return {
+      ...prev,
+      cycleTypography: { ...(prev.cycleTypography || {}), [currentCycleId]: { ...current, ...patch } }
+    };
+  });
+  useEffect(() => {
+    if ((Number(data.settings.settingsVersion) || 1) < 3) updateSettings({});
+  }, []);
+  const updateSelected = (patch) => setData((prev) => ({ ...prev, cycles: updateNodeRecursive(prev.cycles, selected.id, (node) => ({ ...node, ...patch })) }));
+  const updateCurrentBook = (patch) => {
+    if (!currentBook) return;
+    setData((prev) => ({ ...prev, cycles: updateNodeRecursive(prev.cycles, currentBook.id, (node) => ({ ...node, ...patch })) }));
+  };
+
+  const openCreation = (type, id) => {
+    setCreationTarget({ type, id });
+    setCenterTab("creation");
+  };
+
+  const selectNode = (id) => {
+    setSelectedId(id);
+    setPageIndex(0);
+    setCenterTab("redaction");
+  };
+
+  const makeWriteNode = (kind) => ({
+    id: uid(kind), kind, title: `Nouveau ${kindLabel(kind).toLowerCase()}`, year: "", periodId: "", placeIds: [], characterIds: [], citation: "", content: "", notes: "", children: []
+  });
+
+  const addWriteNode = (parentId = null) => {
+    const parent = parentId ? findNode(data.cycles, parentId) : null;
+    const child = makeWriteNode(parent ? nextKind(parent.kind) : "cycle");
+    setData((prev) => ({
+      ...prev,
+      cycles: parentId ? addChildRecursive(prev.cycles, parentId, child) : [...prev.cycles, child]
+    }));
+    if (parentId) setExpanded((prev) => ({ ...prev, [parentId]: true }));
+    setSelectedId(child.id);
+    setPageIndex(0);
+    setCenterTab("redaction");
+  };
+
+  const removeWriteNode = (id) => {
+    const node = findNode(data.cycles, id);
+    if (!node || !window.confirm(`Supprimer « ${node.title} » et ses éléments enfants ?`)) return;
+    const nextCycles = removeNodeRecursive(data.cycles, id);
+    setData((prev) => ({ ...prev, cycles: removeNodeRecursive(prev.cycles, id) }));
+    if (selectedId === id || findNode(node.children || [], selectedId)) {
+      const first = getLeafNodes(nextCycles)[0];
+      setSelectedId(first ? first.id : "");
+      setPageIndex(0);
+    }
+  };
+
+  const updateCurrentPage = (value) => {
+    if (!selected) return;
+    const nextPages = [...pages];
+    nextPages[pageIndex] = value;
+    const content = nextPages.join(" ");
+    setData((prev) => ({ ...prev, cycles: updateNodeRecursive(prev.cycles, selected.id, (node) => ({ ...node, content })) }));
+  };
+
+  const goToPage = (direction) => {
+    const nextIndex = pageIndex + direction;
+    if (nextIndex >= 0 && nextIndex < pages.length) {
+      setPageIndex(nextIndex);
+      return;
+    }
+    const targetIndex = selectedLeafIndex + direction;
+    if (targetIndex >= 0 && targetIndex < bookLeaves.length) {
+      const target = bookLeaves[targetIndex];
+      setSelectedId(target.id);
+      setPageIndex(direction > 0 ? 0 : Math.max(0, paginateText(target.content, wordsPerPage).length - 1));
+    }
+  };
+
+  const addPlace = (parentId = null) => {
+    const place = { id: uid("place"), title: "Nouveau lieu", description: "", notes: "", children: [] };
+    setData((prev) => ({ ...prev, places: parentId ? addChildRecursive(prev.places, parentId, place) : [...prev.places, place] }));
+    if (parentId) setExpanded((prev) => ({ ...prev, [parentId]: true }));
+    setRightSelection({ type: "place", id: place.id });
+  };
+
+  const addPeriod = (parentId = null) => {
+    const period = { id: uid("period"), title: "Nouvelle période", start: "1200", end: "1300", region: "Eldara", description: "", notes: "", children: [] };
+    setData((prev) => ({ ...prev, periods: parentId ? addChildRecursive(prev.periods, parentId, period) : [...prev.periods, period] }));
+    if (parentId) setExpanded((prev) => ({ ...prev, [parentId]: true }));
+    setRightSelection({ type: "period", id: period.id });
+  };
+
+  const removePlace = (id) => {
+    const place = findNode(data.places, id);
+    if (!place || !window.confirm(`Supprimer « ${place.title} » et ses sous-lieux ?`)) return;
+    setData((prev) => ({
+      ...prev,
+      places: removeNodeRecursive(prev.places, id),
+      cycles: removeReferenceRecursive(prev.cycles, "placeIds", id),
+      characters: prev.characters.map((character) => character.originId === id ? { ...character, originId: "" } : character)
+    }));
+  };
+
+  const removePeriod = (id) => {
+    const period = findNode(data.periods, id);
+    if (!period || !window.confirm(`Supprimer « ${period.title} » et ses sous-périodes ?`)) return;
+    setData((prev) => ({
+      ...prev,
+      periods: removeNodeRecursive(prev.periods, id),
+      cycles: (function clearPeriod(nodes) {
+        return nodes.map((node) => ({
+          ...node,
+          periodId: node.periodId === id ? "" : node.periodId,
+          children: clearPeriod(node.children || [])
+        }));
+      })(prev.cycles)
+    }));
+  };
+
+  const addCharacter = () => {
+    const character = { id: uid("char"), name: "Nouveau personnage", age: "", birth: "", death: "", occupation: "", parents: "", children: "", originId: "", groupIds: [], description: "", notes: "" };
+    setData((prev) => ({ ...prev, characters: [...prev.characters, character] }));
+    openCreation("character", character.id);
+  };
+
+  const addGroup = (characterId, name) => {
+    setData((prev) => {
+      const groups = prev.groups || [];
+      const existing = groups.find((group) => group.name.toLowerCase() === name.toLowerCase());
+      const group = existing || { id: uid("group"), name };
+      return {
+        ...prev,
+        groups: existing ? groups : [...groups, group],
+        characters: prev.characters.map((character) => character.id === characterId ? {
+          ...character,
+          groupIds: [...new Set([...(character.groupIds || []), group.id])]
+        } : character)
+      };
+    });
+  };
+
+  const updateTarget = (target, patch) => {
+    setData((prev) => {
+      if (target.type === "character") {
+        return { ...prev, characters: prev.characters.map((item) => item.id === target.id ? { ...item, ...patch } : item) };
+      }
+      if (target.type === "place" || target.type === "period") {
+        const treeKey = target.type === "place" ? "places" : "periods";
+        const current = findNode(prev[treeKey], target.id);
+        if (!current) return prev;
+        const updated = { ...current, ...patch };
+        const hasParentChange = Object.prototype.hasOwnProperty.call(patch, "parentId");
+        if (hasParentChange) {
+          const actualParentId = flattenTree(prev[treeKey]).find((item) => item.id === target.id)?.parentId || "";
+          const newParentId = patch.parentId || "";
+          if (newParentId !== actualParentId) {
+            if (newParentId && (newParentId === target.id || findNode(current.children || [], newParentId))) return prev;
+            const removed = removeNodeRecursive(prev[treeKey], target.id);
+            const moved = { ...updated, parentId: newParentId };
+            const tree = newParentId ? addChildRecursive(removed, newParentId, moved) : [...removed, moved];
+            return { ...prev, [treeKey]: tree };
+          }
+        }
+        return { ...prev, [treeKey]: updateNodeRecursive(prev[treeKey], target.id, () => updated) };
+      }
+      return { ...prev, cycles: updateNodeRecursive(prev.cycles, target.id, (item) => ({ ...item, ...patch })) };
+    });
+  };
+
+  const deleteTarget = (target) => {
+    if (target.type === "character") {
+      const character = data.characters.find((item) => item.id === target.id);
+      if (!character || !window.confirm(`Supprimer « ${character.name} » ?`)) return;
+      setData((prev) => ({ ...prev, characters: prev.characters.filter((item) => item.id !== target.id), cycles: removeReferenceRecursive(prev.cycles, "characterIds", target.id) }));
+    } else if (target.type === "place") removePlace(target.id);
+    else if (target.type === "period") removePeriod(target.id);
+    else removeWriteNode(target.id);
+    setCenterTab("redaction");
+  };
+
+  const exportData = () => {
+    const blob = new Blob([JSON.stringify(data, null, 2)], { type: "application/json" });
+    const url = URL.createObjectURL(blob);
+    const anchor = document.createElement("a");
+    anchor.href = url;
+    anchor.download = "codex-sauvegarde.json";
+    anchor.click();
+    URL.revokeObjectURL(url);
+  };
+
+  const exportBookPdf = () => {
+    if (!currentBook) {
+      setExportStatus("Sélectionnez un livre à exporter.");
+      return;
+    }
+    try {
+      const blob = buildBookPdf({
+        book: currentBook,
+        chapters: getLeafNodes([currentBook]),
+        author: currentBook.author || "",
+        settings: data.settings,
+        bodyFontSize,
+        titleFontSize
+      });
+      downloadBlob(blob, pdfFilename(currentBook.title));
+      setExportStatus("PDF exporté.");
+    } catch (error) {
+      setExportStatus("L’export PDF a échoué.");
+    }
+  };
+
+  const importData = async (event) => {
+    const file = event.target.files?.[0];
+    if (!file) return;
+    try {
+      const parsed = JSON.parse(await file.text());
+      if (!parsed.cycles || !parsed.places || !parsed.periods || !parsed.characters) throw new Error("Format invalide");
+      setData(normalizeData(parsed));
+      const first = getLeafNodes(parsed.cycles)[0];
+      setSelectedId(first?.id || "");
+      setCenterTab("redaction");
+    } catch (error) {
+      window.alert("Ce fichier ne semble pas être une sauvegarde Codex valide.");
+    }
+    event.target.value = "";
+  };
+
+  const importImage = (event) => {
+    const file = event.target.files?.[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      const image = { id: uid("image"), title: file.name.replace(/\.[^.]+$/, ""), legend: "Image importée", src: reader.result, variant: 0 };
+      setData((prev) => ({ ...prev, images: [...prev.images, image] }));
+      setCardIndex(data.images.length);
+    };
+    reader.readAsDataURL(file);
+    event.target.value = "";
+  };
+
+  const currentCard = data.images[cardIndex];
+  const tabButton = (active) => `rounded-lg px-3 py-2 text-xs font-medium transition ${active ? "bg-stone-800 text-white shadow-sm" : "text-stone-500 hover:bg-stone-200 hover:text-stone-800"}`;
+
+  return (
+    <div className={`codex-app min-h-screen overflow-auto bg-[#d8d5cf] p-0 text-stone-800 ${data.settings.dark ? "codex-dark" : ""}`}>
+      <style>{`
+        .codex-app { transition: background-color .2s ease, color .2s ease; }
+        .codex-scroll::-webkit-scrollbar { width: 6px; height: 6px; }
+        .codex-scroll::-webkit-scrollbar-thumb { background: #c8c2b8; border-radius: 99px; }
+        .page-shadow { box-shadow: 0 12px 35px rgba(48,42,34,.14), 0 2px 6px rgba(48,42,34,.08); }
+        .editor-textarea { scrollbar-width: thin; scrollbar-color: #d6d3d8 transparent; }
+        button, input, textarea, select { font: inherit; }
+        .codex-dark { color-scheme: dark; background: #101412 !important; color: #e7e5e4 !important; }
+        .codex-dark .codex-toolbar { background: #1a201d !important; }
+        .codex-dark .codex-sidebar { background: #1a201d !important; }
+        .codex-dark .codex-center { background: #111614 !important; }
+        .codex-dark .codex-timeline { background: #1a201d !important; }
+        .codex-dark .bg-white { background-color: #202623 !important; }
+        .codex-dark .bg-stone-50, .codex-dark [class*="bg-stone-50/50"] { background-color: #1c221f !important; }
+        .codex-dark .bg-stone-100 { background-color: #29302c !important; }
+        .codex-dark .bg-stone-200 { background-color: #343b36 !important; }
+        .codex-dark [class*="bg-stone-200/70"], .codex-dark [class*="bg-stone-200/60"], .codex-dark [class*="bg-stone-200/50"] { background-color: #303732 !important; }
+        .codex-dark .bg-stone-800 { background-color: #3d4640 !important; }
+        .codex-dark .bg-amber-50 { background-color: #382f22 !important; }
+        .codex-dark .bg-amber-100 { background-color: #4a3a24 !important; }
+        .codex-dark .text-stone-900, .codex-dark .text-stone-800, .codex-dark .text-black { color: #eee9df !important; }
+        .codex-dark .text-stone-700 { color: #d8d2c8 !important; }
+        .codex-dark .text-stone-600 { color: #bdb6ab !important; }
+        .codex-dark .text-stone-500 { color: #a39d93 !important; }
+        .codex-dark .text-stone-400 { color: #827d75 !important; }
+        .codex-dark .text-stone-300 { color: #c8c2b8 !important; }
+        .codex-dark .text-amber-950, .codex-dark .text-amber-900, .codex-dark .text-amber-800, .codex-dark .text-amber-700 { color: #e7b96d !important; }
+        .codex-dark .border-stone-200, .codex-dark .border-stone-300 { border-color: #3b423d !important; }
+        .codex-dark .border-amber-300 { border-color: #b78a4a !important; }
+        .codex-dark .codex-input, .codex-dark .codex-subtle-button { background-color: #202723 !important; border-color: #454d47 !important; color: #e8e3da !important; }
+        .codex-dark .codex-input::placeholder, .codex-dark textarea::placeholder, .codex-dark input::placeholder { color: #7f8781 !important; }
+        .codex-dark .codex-input:disabled { opacity: .55; }
+        .codex-dark select option { background: #202723; color: #eee9df; }
+        .codex-dark .page-shadow { box-shadow: 0 12px 35px rgba(0,0,0,.38), 0 2px 6px rgba(0,0,0,.28); }
+        .codex-dark .editor-textarea { scrollbar-color: #4b554e transparent; }
+        .codex-dark .codex-scroll::-webkit-scrollbar-thumb { background: #465049; }
+        .codex-dark [class*="bg-white/90"] { background-color: rgba(32,38,35,.94) !important; }
+        .codex-dark [class~="hover:bg-stone-200"]:hover, .codex-dark [class~="hover:bg-stone-200/70"]:hover { background-color: #303732 !important; }
+        .codex-dark [class~="hover:bg-white"]:hover { background-color: #2b332f !important; }
+        .codex-dark [class~="hover:bg-amber-50"]:hover { background-color: #382f22 !important; }
+        .codex-dark [class~="hover:text-stone-800"]:hover { color: #eee9df !important; }
+        .codex-dark header .text-stone-900 { color: #292524 !important; }
+      `}</style>
+      <div className="mx-auto flex h-screen min-h-[760px] min-w-[1080px] max-w-[1800px] flex-col overflow-hidden bg-[#f4f2ed] codex-toolbar">
+        <header className="flex h-16 shrink-0 items-center gap-4 bg-[#222723] px-5 text-white shadow-md">
+          <div className="flex items-center gap-3">
+            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-amber-400 text-stone-900"><Icon name="feather" size={21} /></div>
+            <div><div className="font-serif text-xl leading-none tracking-wide">Codex</div><div className="mt-1 text-[9px] uppercase tracking-[0.2em] text-stone-400">Atelier d’écriture</div></div>
+          </div>
+          <div className="mx-2 h-7 w-px bg-white/10" />
+          <div className="min-w-0 flex-1"><div className="truncate text-sm font-medium">Cycle des Cendres</div><div className="text-[10px] text-stone-400">Prototype de travail</div></div>
+          <div className="flex items-center gap-2 text-[11px] text-stone-300"><span className={`h-2 w-2 rounded-full ${saveStatus === "Sauvegardé" ? "bg-emerald-400" : "bg-amber-400"}`} />{saveStatus}</div>
+          <select className="rounded-lg border border-white/10 bg-white/5 px-2 py-2 text-xs text-stone-200 outline-none" value={data.settings.font} onChange={(e) => updateSettings({ font: e.target.value })} title="Police de l’éditeur">
+            <option value="Garamond" className="text-stone-800">Garamond · Livre</option>
+            <option value="Baskerville" className="text-stone-800">Baskerville · Livre</option>
+            <option value="Georgia" className="text-stone-800">Georgia · Serif</option>
+            <option value="Arial" className="text-stone-800">Arial · Sans serif</option>
+            <option value="Courier New" className="text-stone-800">Courier · Mono</option>
+          </select>
+          <select className="rounded-lg border border-white/10 bg-white/5 px-2 py-2 text-xs text-stone-200 outline-none" value={data.settings.ratio} onChange={(e) => updateSettings({ ratio: e.target.value })} title="Format de page">
+            <option value="1 / 1.52" className="text-stone-800">Format poche</option>
+            <option value="1 / 1.414" className="text-stone-800">Format A5</option>
+          </select>
+          <button type="button" role="switch" aria-checked={Boolean(data.settings.dark)} onClick={() => updateSettings({ dark: !data.settings.dark })} className="flex items-center gap-2 rounded-lg border border-white/10 bg-white/5 px-2 py-2 text-stone-300 transition hover:bg-white/10 hover:text-white" title={data.settings.dark ? "Activer le mode clair" : "Activer le mode sombre"}>
+            <Icon name={data.settings.dark ? "sun" : "moon"} size={16} />
+            <span className={`relative h-4 w-7 rounded-full transition ${data.settings.dark ? "bg-amber-400" : "bg-stone-600"}`}><span className={`absolute top-0.5 h-3 w-3 rounded-full bg-white transition-all ${data.settings.dark ? "left-3.5" : "left-0.5"}`} /></span>
+            <span className="sr-only">Mode sombre</span>
+          </button>
+          <button className="rounded-lg p-2 text-stone-300 hover:bg-white/10 hover:text-white" onClick={exportData} title="Exporter la sauvegarde JSON"><Icon name="download" size={17} /></button>
+          <button className="rounded-lg p-2 text-stone-300 hover:bg-white/10 hover:text-white" onClick={() => importRef.current?.click()} title="Importer une sauvegarde JSON"><Icon name="upload" size={17} /></button>
+          <input ref={importRef} type="file" accept="application/json,.json" className="hidden" onChange={importData} />
+        </header>
+
+        <main className="grid min-h-0 flex-1 grid-cols-[280px_minmax(480px,1fr)_300px]">
+          <aside className="flex min-h-0 flex-col border-r border-stone-300 bg-[#f7f5f0] codex-sidebar">
+            <div className="flex h-[39%] min-h-[250px] shrink-0 flex-col border-b border-stone-300">
+              <div className="flex items-center justify-between px-4 pb-2 pt-4">
+                <div><h2 className="text-xs font-semibold uppercase tracking-[0.12em] text-stone-600">Arborescence</h2><p className="mt-1 text-[10px] text-stone-400">Cycle / Livre / Chapitre / Scène</p></div>
+                <button onClick={() => addWriteNode()} className="rounded-lg bg-stone-800 p-2 text-white hover:bg-amber-700" title="Ajouter un cycle"><Icon name="plus" size={15} /></button>
+              </div>
+              <div className="min-h-0 flex-1 overflow-y-auto px-2 pb-3 codex-scroll">
+                <TreeBranch nodes={data.cycles} selectedId={selected?.id} onSelect={selectNode} onAdd={addWriteNode} onRemove={removeWriteNode} expanded={expanded} onToggle={toggleExpanded} icon="book" badge={(node) => node.children?.length ? "" : `${countNodePages(node, wordsPerPage)} p.`} />
+              </div>
+            </div>
+
+            <div className="min-h-0 flex-1 overflow-y-auto p-4 codex-scroll">
+              {selected ? <>
+                <div className="mb-4 flex items-center justify-between">
+                  <div><h2 className="text-xs font-semibold uppercase tracking-[0.12em] text-stone-600">Attributs</h2><p className="mt-1 text-[10px] text-amber-700">{kindLabel(selected.kind)}</p></div>
+                  <button onClick={() => openCreation("node", selected.id)} className="rounded-lg p-2 text-stone-400 hover:bg-stone-200 hover:text-stone-800" title="Ouvrir la fiche de création"><Icon name="edit" size={15} /></button>
+                </div>
+                <div className="space-y-4">
+                  <Field label="Titre"><textarea className={`${inputCls} min-h-[62px] resize-y`} value={selected.title || ""} onChange={(e) => updateSelected({ title: e.target.value })} /></Field>
+                  <Field label="Niveau"><select className={inputCls} value={selected.kind} onChange={(e) => updateSelected({ kind: e.target.value })}>{["cycle", "livre", "chapitre", "scene", "detail"].map((kind) => <option key={kind} value={kind}>{kindLabel(kind)}</option>)}</select></Field>
+                  <div className="space-y-4 rounded-xl border border-stone-200 bg-stone-50/50 p-3">
+                    <div><h3 className="text-[11px] font-semibold uppercase tracking-[0.08em] text-stone-600">Typographie du cycle</h3><p className="mt-1 text-[10px] leading-4 text-stone-400">Appliquée à tous les livres, chapitres et pages.</p></div>
+                    <Field label={`Corps du texte · ${bodyFontSize} px`} hint={cycleTypography.fontSizeMode === "auto" ? `Mode Auto calibré pour environ ${wordsPerPage} mots par page.` : "Réglage manuel appliqué à tout le cycle."}>
+                      <div className="flex items-center gap-2">
+                        <input type="range" min="10" max="18" step="0.5" className="min-w-0 flex-1 accent-amber-700" value={bodyFontSize} onChange={(e) => updateTypography({ fontSizeMode: "manual", fontSize: Number(e.target.value) })} />
+                        <button type="button" onClick={() => updateTypography({ fontSizeMode: "auto", fontSize: autoFontSize })} className={`rounded-lg px-2.5 py-1.5 text-[10px] font-semibold transition ${cycleTypography.fontSizeMode === "auto" ? "bg-amber-100 text-amber-900" : "bg-white text-stone-500 codex-subtle-button"}`}>Auto</button>
+                      </div>
+                    </Field>
+                    <Field label={`Titres · ${titleFontSize} px`} hint="Une seule taille pour tous les titres de ce cycle.">
+                      <input type="range" min="16" max="32" step="1" className="w-full accent-amber-700" value={titleFontSize} onChange={(e) => updateTypography({ titleSize: Number(e.target.value) })} />
+                    </Field>
+                  </div>
+                  <details className="group rounded-lg border border-stone-200 bg-stone-50/50 p-2" open>
+                    <summary className="cursor-pointer px-1 py-1 text-[11px] font-semibold uppercase tracking-wide text-stone-500">Lieux · {selected.placeIds?.length || 0}</summary>
+                    <div className="mt-2"><MultiSelect items={placeItems} selectedIds={selected.placeIds} onChange={(placeIds) => updateSelected({ placeIds })} emptyLabel="Créez d’abord des lieux à droite." /></div>
+                  </details>
+                  <details className="rounded-lg border border-stone-200 bg-stone-50/50 p-2">
+                    <summary className="cursor-pointer px-1 py-1 text-[11px] font-semibold uppercase tracking-wide text-stone-500">Personnages · {selected.characterIds?.length || 0}</summary>
+                    <div className="mt-2"><MultiSelect items={data.characters} selectedIds={selected.characterIds} onChange={(characterIds) => updateSelected({ characterIds })} emptyLabel="Ajoutez des personnages dans l’onglet dédié." /></div>
+                  </details>
+                  <div className="grid grid-cols-2 gap-3">
+                    <Field label="Pages"><div className="rounded-lg border border-stone-200 bg-stone-100 px-3 py-2 text-sm font-semibold tabular-nums text-stone-600">{countNodePages(selected, wordsPerPage)}</div></Field>
+                    <Field label="Année"><input className={inputCls} value={selected.year || ""} onChange={(e) => updateSelected({ year: e.target.value })} /></Field>
+                  </div>
+                  <Field label="Période"><select className={inputCls} value={selected.periodId || ""} onChange={(e) => updateSelected({ periodId: e.target.value })}><option value="">Non définie</option>{periodItems.map((period) => <option key={period.id} value={period.id}>{" ".repeat(period.depth * 2)}{period.title}</option>)}</select></Field>
+                  <Field label="Citation / en-tête"><textarea className={`${inputCls} min-h-20 resize-y italic`} value={selected.citation || ""} onChange={(e) => updateSelected({ citation: e.target.value })} placeholder="Une phrase placée sous le titre…" /></Field>
+                  <div className="flex items-center justify-between rounded-lg bg-stone-100 px-3 py-2 text-xs text-stone-500"><span>Mots par page</span><select className="codex-input rounded border border-stone-300 bg-white px-2 py-1" value={wordsPerPage} onChange={(e) => updateSettings({ wordsPerPage: Number(e.target.value) })}><option value={275}>275 mots</option><option value={300}>300 mots</option><option value={325}>325 mots</option></select></div>
+                  {currentBook && <div className="space-y-3 rounded-xl border border-stone-200 bg-stone-50/50 p-3">
+                    <div><h3 className="text-[11px] font-semibold uppercase tracking-[0.08em] text-stone-600">Export PDF</h3><p className="mt-1 text-[10px] text-stone-400">{kindLabel(currentBook.kind)} courant · {bookLeaves.length} chapitres ou sections</p></div>
+                    <Field label="Titre sur la page de garde"><input className={inputCls} value={currentBook.title || ""} onChange={(e) => updateCurrentBook({ title: e.target.value })} /></Field>
+                    <Field label="Auteur"><input className={inputCls} value={currentBook.author || ""} onChange={(e) => updateCurrentBook({ author: e.target.value })} placeholder="Nom de l’auteur" /></Field>
+                    <button type="button" onClick={exportBookPdf} className="flex w-full items-center justify-center gap-2 rounded-lg bg-stone-800 px-3 py-2.5 text-xs font-medium text-white transition hover:bg-amber-700"><Icon name="download" size={15} /> Exporter en PDF</button>
+                    <p className="text-[10px] leading-4 text-stone-400">Page de garde, pages numérotées, sommaire final et page blanche.</p>
+                    {exportStatus && <p role="status" className="text-[10px] font-medium text-amber-700">{exportStatus}</p>}
+                  </div>}
+                </div>
+              </> : <p className="text-sm text-stone-400">Créez un cycle pour commencer.</p>}
+            </div>
+          </aside>
+
+          <section className="flex min-h-0 min-w-0 flex-col bg-[#dfdcd5] codex-center">
+            <div className="flex h-14 shrink-0 items-center justify-between border-b border-stone-300 bg-[#f4f2ed] codex-toolbar px-4">
+              <div className="flex items-center gap-1 rounded-xl bg-stone-200/70 p-1">
+                <button className={tabButton(centerTab === "redaction")} onClick={() => setCenterTab("redaction")}>Rédaction</button>
+                <button className={tabButton(centerTab === "creation")} onClick={() => { setCreationTarget({ type: "node", id: selected?.id }); setCenterTab("creation"); }}>Création</button>
+                <button className={tabButton(centerTab === "cartes")} onClick={() => setCenterTab("cartes")}>Cartes</button>
+              </div>
+              <div className="hidden text-right xl:block"><div className="max-w-56 truncate text-xs font-medium text-stone-600">{currentBook?.title}</div><div className="text-[10px] text-stone-400">{totalBookPages} pages · {bookLeaves.reduce((sum, node) => sum + countWords(node.content), 0)} mots</div></div>
+            </div>
+
+            {centerTab === "redaction" && selected && (
+              <>
+                <div className="min-h-0 flex-1 overflow-auto p-6 codex-scroll">
+                  {isLeaf ? (
+                    <div className="codex-book-page mx-auto flex bg-white text-black page-shadow" style={{ width: "min(100%, 540px)", aspectRatio: data.settings.ratio, fontFamily: FONT_STACKS[data.settings.font] || FONT_STACKS.Georgia, flexDirection: "column" }}>
+                      <div className="px-12 pt-10">
+                        {pageIndex === 0 ? <>
+                          <input value={selected.title} onChange={(e) => updateSelected({ title: e.target.value })} className="w-full bg-transparent font-medium leading-snug outline-none" style={{ fontFamily: "inherit", fontSize: `${titleFontSize}px` }} />
+                          <div className="mt-4 w-4/5 border-l-2 border-amber-300 pl-4">
+                            <textarea value={selected.citation || ""} onChange={(e) => updateSelected({ citation: e.target.value })} placeholder="Citation ou en-tête…" className="h-14 w-full resize-none bg-transparent text-[11px] italic leading-5 text-stone-600 outline-none" style={{ fontFamily: "inherit" }} />
+                          </div>
+                        </> : <div className="flex justify-between border-b border-stone-200 pb-3 text-[9px] uppercase tracking-widest text-stone-400"><span className="max-w-[70%] truncate">{selected.title}</span><span>{currentBook?.title}</span></div>}
+                      </div>
+                      <textarea
+                        value={pages[pageIndex] || ""}
+                        onChange={(e) => updateCurrentPage(e.target.value)}
+                        placeholder="Commencez à écrire…"
+                        className="editor-textarea min-h-0 w-full flex-1 resize-none bg-transparent px-12 py-5 leading-[1.65] outline-none"
+                        style={{ fontFamily: "inherit", fontSize: `${bodyFontSize}px`, textAlign: "justify" }}
+                      />
+                      <div className="pb-5 text-center text-[10px] tabular-nums text-stone-400">{globalPage}</div>
+                    </div>
+                  ) : (
+                    <div className="mx-auto flex bg-white px-12 py-12 text-stone-800 page-shadow" style={{ width: "min(100%, 540px)", minHeight: "650px", aspectRatio: data.settings.ratio, fontFamily: FONT_STACKS[data.settings.font] || FONT_STACKS.Georgia, flexDirection: "column" }}>
+                      <div className="text-[10px] uppercase tracking-[0.18em] text-amber-700">{kindLabel(selected.kind)}</div>
+                      <h1 className="mt-4 font-medium leading-snug" style={{ fontSize: `${titleFontSize}px` }}>{selected.title}</h1>
+                      {selected.citation && <blockquote className="mt-5 w-4/5 border-l-2 border-amber-300 pl-4 font-serif text-sm italic leading-6 text-stone-500">{selected.citation}</blockquote>}
+                      <div className="mt-8 grid grid-cols-2 gap-3"><div className="rounded-xl bg-stone-100 p-4"><div className="text-2xl font-semibold">{countNodePages(selected, wordsPerPage)}</div><div className="text-xs text-stone-500">pages au total</div></div><div className="rounded-xl bg-stone-100 p-4"><div className="text-2xl font-semibold">{selected.children.length}</div><div className="text-xs text-stone-500">éléments enfants</div></div></div>
+                      <p className="mt-6 text-sm leading-6 text-stone-500">Ce niveau regroupe plusieurs écrits. Sélectionnez une feuille dans l’arborescence pour rédiger, ou ouvrez l’onglet Création pour ses notes.</p>
+                      <div className="mt-5 space-y-2">{selected.children.map((child) => <button key={child.id} onClick={() => selectNode(child.id)} className="flex items-center gap-3 rounded-lg border border-stone-200 px-3 py-3 text-left text-sm hover:border-amber-400 hover:bg-amber-50"><Icon name={child.children?.length ? "book" : "file"} size={16} /><span className="flex-1">{child.title}</span><Icon name="right" size={14} /></button>)}</div>
+                    </div>
+                  )}
+                </div>
+                {isLeaf && <div className="flex h-12 shrink-0 items-center justify-center gap-3 border-t border-stone-300 bg-[#f4f2ed] codex-toolbar px-4 text-xs text-stone-500">
+                  <button className="rounded-lg p-1.5 hover:bg-stone-200 disabled:opacity-30" disabled={globalPage <= 1} onClick={() => goToPage(-1)}><Icon name="left" size={16} /></button>
+                  <span>Page <strong className="text-stone-800">{pageIndex + 1}</strong> / {pages.length} du chapitre</span>
+                  <span className="text-stone-300">•</span>
+                  <span>Page du livre <strong className="text-stone-800">{globalPage}</strong> / {totalBookPages}</span>
+                  <span className="text-stone-300">•</span><span>{countWords(pages[pageIndex])} mots</span>
+                  <button className="rounded-lg p-1.5 hover:bg-stone-200 disabled:opacity-30" disabled={globalPage >= totalBookPages} onClick={() => goToPage(1)}><Icon name="right" size={16} /></button>
+                </div>}
+                <Timeline periods={data.periods} wordsPerPage={wordsPerPage} selectedPeriodId={selected.periodId} onSelect={(id) => openCreation("period", id)} />
+              </>
+            )}
+
+            {centerTab === "creation" && <div className="min-h-0 flex-1 overflow-auto bg-[#dfdcd5] codex-center p-6 codex-scroll"><CreationEditor target={creationTarget} data={data} onUpdate={updateTarget} onDelete={deleteTarget} onAddGroup={addGroup} onSelectNode={(id) => { selectNode(id); openCreation("node", id); }} /></div>}
+
+            {centerTab === "cartes" && <div className="min-h-0 flex-1 overflow-auto p-6 codex-scroll">
+              <div className="mx-auto max-w-3xl">
+                <div className="mb-4 flex items-center justify-between"><div><h2 className="font-serif text-2xl text-stone-800">Cartes du monde</h2><p className="mt-1 text-xs text-stone-500">Faites défiler les documents ou importez vos propres images.</p></div><button className={subtleButtonCls} onClick={() => imageRef.current?.click()}><Icon name="upload" size={14} /> Importer</button><input ref={imageRef} type="file" accept="image/*" className="hidden" onChange={importImage} /></div>
+                {currentCard ? <>
+                  <div className="relative overflow-hidden rounded-2xl border border-stone-300 bg-white page-shadow">
+                    <div className="h-[430px] bg-stone-200">{currentCard.src ? <img src={currentCard.src} alt={currentCard.title} className="h-full w-full object-contain" /> : <MapIllustration variant={currentCard.variant} />}</div>
+                    <button className="absolute left-4 top-1/2 -translate-y-1/2 rounded-full bg-white/90 p-3 text-stone-700 shadow-lg hover:bg-white disabled:opacity-30" disabled={cardIndex === 0} onClick={() => setCardIndex((index) => index - 1)}><Icon name="left" size={20} /></button>
+                    <button className="absolute right-4 top-1/2 -translate-y-1/2 rounded-full bg-white/90 p-3 text-stone-700 shadow-lg hover:bg-white disabled:opacity-30" disabled={cardIndex === data.images.length - 1} onClick={() => setCardIndex((index) => index + 1)}><Icon name="right" size={20} /></button>
+                    <div className="absolute bottom-4 left-1/2 -translate-x-1/2 rounded-full bg-stone-900/75 px-3 py-1 text-[10px] text-white">{cardIndex + 1} / {data.images.length}</div>
+                  </div>
+                  <div className="mt-4 text-center"><h3 className="font-serif text-xl">{currentCard.title}</h3><p className="mt-1 text-sm text-stone-500">{currentCard.legend}</p></div>
+                  <div className="mt-5 flex justify-center gap-3">{data.images.map((image, index) => <button key={image.id} onClick={() => setCardIndex(index)} className={`h-16 w-24 overflow-hidden rounded-lg border-2 bg-white transition ${index === cardIndex ? "border-amber-600" : "border-transparent opacity-60 hover:opacity-100"}`}>{image.src ? <img src={image.src} alt="" className="h-full w-full object-cover" /> : <MapIllustration variant={image.variant} />}</button>)}</div>
+                </> : <div className="rounded-2xl border border-dashed border-stone-400 p-16 text-center text-sm text-stone-500">Importez une première carte.</div>}
+              </div>
+            </div>}
+          </section>
+
+          <aside className="flex min-h-0 flex-col border-l border-stone-300 bg-[#f7f5f0] codex-sidebar">
+            <div className="grid h-14 shrink-0 grid-cols-3 items-center gap-1 border-b border-stone-300 px-3">
+              {[["lieux", "Lieux", "pin"], ["periodes", "Périodes", "clock"], ["personnages", "Personnages", "users"]].map(([id, label, icon]) => <button key={id} onClick={() => setRightTab(id)} className={`flex h-10 flex-col items-center justify-center gap-1 rounded-lg text-[10px] transition ${rightTab === id ? "bg-amber-100 text-amber-900" : "text-stone-500 hover:bg-stone-200"}`}><Icon name={icon} size={15} />{label}</button>)}
+            </div>
+
+            {(rightTab === "lieux" || rightTab === "periodes") && <>
+              <div className="flex items-center justify-between px-4 pb-2 pt-4"><div><h2 className="text-xs font-semibold uppercase tracking-[0.12em] text-stone-600">{rightTab === "lieux" ? "Arborescence des lieux" : "Arborescence des périodes"}</h2><p className="mt-1 text-[10px] text-stone-400">Ajoutez des éléments imbriqués</p></div><button onClick={() => rightTab === "lieux" ? addPlace() : addPeriod()} className="rounded-lg bg-stone-800 p-2 text-white hover:bg-amber-700"><Icon name="plus" size={14} /></button></div>
+              <div className="min-h-0 flex-1 overflow-y-auto px-2 codex-scroll">
+                <TreeBranch nodes={rightTab === "lieux" ? data.places : data.periods} selectedId={rightSelection.id} onSelect={(id) => setRightSelection({ type: rightTab === "lieux" ? "place" : "period", id })} onAdd={rightTab === "lieux" ? addPlace : addPeriod} onRemove={rightTab === "lieux" ? removePlace : removePeriod} expanded={expanded} onToggle={toggleExpanded} icon={rightTab === "lieux" ? "pin" : "clock"} />
+              </div>
+              {rightSelectedItem && <div className="m-3 rounded-xl border border-stone-200 bg-white p-4 shadow-sm">
+                <div className="text-[10px] font-semibold uppercase tracking-wider text-amber-700">{rightTab === "lieux" ? "Lieu sélectionné" : "Période sélectionnée"}</div>
+                <h3 className="mt-2 font-serif text-lg">{rightSelectedItem.title}</h3>
+                {rightTab === "periodes" && <div className="mt-1 text-xs tabular-nums text-stone-500">{rightSelectedItem.start} – {rightSelectedItem.end} · {rightSelectedItem.region}</div>}
+                <p className="mt-2 line-clamp-3 text-xs leading-5 text-stone-500">{rightSelectedItem.description || "Aucune description pour le moment."}</p>
+                <button className={`${subtleButtonCls} mt-3 w-full`} onClick={() => openCreation(rightTab === "lieux" ? "place" : "period", rightSelectedItem.id)}><Icon name="edit" size={14} /> Ouvrir la fiche de création</button>
+              </div>}
+            </>}
+
+            {rightTab === "personnages" && <>
+              <div className="space-y-3 p-4 pb-2">
+                <div className="flex items-center justify-between"><div><h2 className="text-xs font-semibold uppercase tracking-[0.12em] text-stone-600">Personnages</h2><p className="mt-1 text-[10px] text-stone-400">Cliquez pour ouvrir sa fiche</p></div><button onClick={addCharacter} className="rounded-lg bg-stone-800 p-2 text-white hover:bg-amber-700"><Icon name="plus" size={14} /></button></div>
+                <div className="relative"><span className="absolute left-3 top-2.5 text-stone-400"><Icon name="search" size={14} /></span><input className={`${inputCls} pl-9`} placeholder="Rechercher…" value={characterSearch} onChange={(e) => setCharacterSearch(e.target.value)} /></div>
+              </div>
+              <div className="min-h-0 flex-1 space-y-2 overflow-y-auto p-3 codex-scroll">
+                {filteredCharacters.map((character) => {
+                  const origin = findNode(data.places, character.originId);
+                  const groups = (character.groupIds || []).map((id) => (data.groups || []).find((group) => group.id === id)).filter(Boolean);
+                  const initials = (character.name || "?").split(/\s+/).map((part) => part[0]).slice(0, 2).join("");
+                  return <button key={character.id} onClick={() => openCreation("character", character.id)} className={`w-full rounded-xl border p-3 text-left transition hover:border-amber-400 hover:bg-amber-50 ${creationTarget?.type === "character" && creationTarget.id === character.id && centerTab === "creation" ? "border-amber-400 bg-amber-50" : "border-stone-200 bg-white"}`}>
+                    <div className="flex items-center gap-3"><div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-stone-800 font-serif text-sm text-amber-200">{initials}</div><div className="min-w-0 flex-1"><div className="truncate text-sm font-medium">{character.name}</div><div className="truncate text-[11px] text-stone-500">{character.occupation || "Occupation à définir"}{character.age ? ` · ${character.age} ans` : ""}</div></div><Icon name="right" size={14} className="text-stone-300" /></div>
+                    {origin && <div className="mt-2 flex items-center gap-1 text-[10px] text-stone-400"><Icon name="pin" size={11} />{origin.title}</div>}
+                    {groups.length > 0 && <div className="mt-2 flex flex-wrap gap-1">{groups.map((group) => <span key={group.id} className="rounded-full bg-amber-100 px-2 py-0.5 text-[9px] font-medium text-amber-900">{group.name}</span>)}</div>}
+                  </button>;
+                })}
+                {!filteredCharacters.length && <p className="p-6 text-center text-xs text-stone-400">Aucun personnage trouvé.</p>}
+              </div>
+              <div className="m-3 rounded-xl bg-stone-200/60 p-3 text-[10px] leading-4 text-stone-500">Astuce : associez ensuite les personnages à un chapitre dans le panneau Attributs, à gauche.</div>
+            </>}
+          </aside>
+        </main>
+      </div>
+    </div>
+  );
+}
+
+ReactDOM.createRoot(document.getElementById("root")).render(React.createElement(App));
+
+  </script>
+</body>
+</html>
