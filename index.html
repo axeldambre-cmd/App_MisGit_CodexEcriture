@@ -893,7 +893,7 @@ function ImagePasteField({ target, item, data, onUpdate }) {
   };
 
   return (
-    <section className="mb-6" aria-label="Image de la fiche">
+    <section aria-label="Image de la fiche">
       <div className="mb-2 flex items-center justify-between">
         <h3 className="text-[11px] font-semibold uppercase tracking-[0.08em] text-stone-600">Image de la fiche</h3>
         {item.imageSrc && <button type="button" onClick={() => onUpdate(target, { imageSrc: "", imageName: "" })} className="text-[11px] font-medium text-red-600 hover:text-red-800">Retirer</button>}
@@ -964,7 +964,7 @@ function AttachmentsField({ target, item, data, onUpdate }) {
   };
 
   return (
-    <section className="mb-6 rounded-xl border border-stone-200 bg-stone-50/50 p-4" aria-label="Pièces jointes">
+    <section className="rounded-xl border border-stone-200 bg-stone-50/50 p-4" aria-label="Pièces jointes">
       <div className="flex items-center justify-between gap-3">
         <div>
           <h3 className="text-[11px] font-semibold uppercase tracking-[0.08em] text-stone-600">Documents et images joints</h3>
@@ -987,7 +987,108 @@ function AttachmentsField({ target, item, data, onUpdate }) {
   );
 }
 
-function CreationEditor({ target, data, onUpdate, onDelete, onSelectNode, onAddGroup }) {
+function MapSurface({ image, markers = [], highlightedPlaceId = "", onSurfaceClick, onMarkerClick, editing = false }) {
+  const pointerStartRef = useRef(null);
+  const handleSurfaceClick = (event) => {
+    if (!onSurfaceClick) return;
+    if (pointerStartRef.current && Math.hypot(event.clientX - pointerStartRef.current.x, event.clientY - pointerStartRef.current.y) > 6) return;
+    const rect = event.currentTarget.getBoundingClientRect();
+    if (!rect.width || !rect.height) return;
+    const x = Math.min(100, Math.max(0, ((event.clientX - rect.left) / rect.width) * 100));
+    const y = Math.min(100, Math.max(0, ((event.clientY - rect.top) / rect.height) * 100));
+    onSurfaceClick({ x, y });
+  };
+
+  return (
+    <div className={`relative w-full select-none ${editing ? "cursor-crosshair" : ""}`} onPointerDown={(event) => { pointerStartRef.current = { x: event.clientX, y: event.clientY }; }} onClick={handleSurfaceClick}>
+      {image.src ? <img src={image.src} alt={image.title} draggable={false} className="pointer-events-none block h-auto w-full" /> : <div className="pointer-events-none aspect-[8/5] w-full"><MapIllustration variant={image.variant} /></div>}
+      {markers.map((marker) => {
+        const x = Math.min(100, Math.max(0, Number(marker.x) || 0));
+        const y = Math.min(100, Math.max(0, Number(marker.y) || 0));
+        const highlighted = highlightedPlaceId === marker.id;
+        return (
+          <button
+            key={marker.id}
+            type="button"
+            tabIndex={onMarkerClick ? 0 : -1}
+            title={marker.title}
+            aria-label={onMarkerClick ? `Ouvrir la fiche de ${marker.title}` : `Repère de ${marker.title}`}
+            onClick={(event) => {
+              if (onMarkerClick) {
+                event.stopPropagation();
+                onMarkerClick(marker);
+              }
+            }}
+            className={`absolute -translate-x-1/2 -translate-y-1/2 rounded-full transition ${highlighted ? "z-20 scale-125" : "z-10 hover:scale-110"}`}
+            style={{ left: `${x}%`, top: `${y}%` }}
+          >
+            {highlighted && <span className="absolute inset-0 animate-ping rounded-full bg-amber-400 opacity-60" />}
+            <span className={`relative flex h-7 w-7 items-center justify-center rounded-full border-2 border-white shadow-lg ${highlighted ? "bg-amber-500 text-white" : "bg-stone-800 text-amber-200"}`}><Icon name="pin" size={15} /></span>
+            {highlighted && <span className="absolute left-1/2 top-full mt-1 -translate-x-1/2 whitespace-nowrap rounded bg-stone-900 px-2 py-1 text-[10px] text-white shadow">{marker.title}</span>}
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
+function MapMarkerField({ target, item, data, onUpdate, onOpenMap }) {
+  const [selectedImageId, setSelectedImageId] = useState(item.mapMarker?.imageId || data.images[0]?.id || "");
+  const [notice, setNotice] = useState("");
+  useEffect(() => {
+    setSelectedImageId(item.mapMarker?.imageId || data.images[0]?.id || "");
+    setNotice("");
+  }, [target.id, data.images.length]);
+
+  const selectedImage = data.images.find((image) => image.id === selectedImageId) || data.images[0];
+  const savedMarker = item.mapMarker;
+  const draftMarker = savedMarker && selectedImage && savedMarker.imageId === selectedImage.id ? savedMarker : null;
+
+  if (!selectedImage) {
+    return <section className="rounded-xl border border-dashed border-stone-300 p-4 text-xs text-stone-500">Importez d’abord une carte dans l’onglet Cartes pour positionner ce lieu.</section>;
+  }
+
+  const placeMarker = (point) => {
+    const marker = {
+      imageId: selectedImage.id,
+      x: Number(point.x.toFixed(2)),
+      y: Number(point.y.toFixed(2))
+    };
+    onUpdate(target, { mapMarker: marker });
+    setNotice(`Repère enregistré à X ${marker.x} % et Y ${marker.y} %.`);
+  };
+
+  return (
+    <section className="rounded-xl border border-stone-200 bg-stone-50/50 p-4" aria-label="Repère du lieu sur une carte">
+      <div className="flex items-center justify-between gap-3">
+        <div>
+          <h3 className="text-[11px] font-semibold uppercase tracking-[0.08em] text-stone-600">Repère sur une carte</h3>
+          <p className="mt-1 text-[10px] text-stone-400">Cliquez sur l’image pour placer ou déplacer le lieu</p>
+        </div>
+        <button type="button" disabled={!savedMarker} onClick={() => onOpenMap(item)} className={`${subtleButtonCls} shrink-0 disabled:opacity-40`}><Icon name="pin" size={13} />Voir sur la carte</button>
+      </div>
+      <select className={`${inputCls} mt-3`} value={selectedImage.id} onChange={(event) => { setSelectedImageId(event.target.value); setNotice(""); }} aria-label="Carte utilisée pour le repère">
+        {data.images.map((image) => <option key={image.id} value={image.id}>{image.title}</option>)}
+      </select>
+      <div className="mt-3 max-h-[360px] overflow-y-auto rounded-xl border border-stone-300 bg-stone-200 codex-scroll">
+        <MapSurface
+          image={selectedImage}
+          markers={draftMarker ? [{ id: item.id, title: item.title || "Sans titre", x: draftMarker.x, y: draftMarker.y }] : []}
+          onSurfaceClick={placeMarker}
+          editing
+        />
+      </div>
+      {savedMarker ? <div className="mt-3 flex items-center justify-between gap-3 text-[11px] text-stone-500">
+        <span>Repère enregistré : X {savedMarker.x} % · Y {savedMarker.y} %</span>
+        <button type="button" onClick={() => { onUpdate(target, { mapMarker: null }); setNotice("Repère retiré."); }} className="shrink-0 font-medium text-red-600 hover:text-red-800">Retirer</button>
+      </div> : <p className="mt-3 text-[11px] text-stone-400">Aucun repère enregistré pour ce lieu.</p>}
+      {savedMarker && savedMarker.imageId !== selectedImage.id && <button type="button" onClick={() => setSelectedImageId(savedMarker.imageId)} className="mt-2 text-[11px] font-medium text-amber-700 hover:text-amber-900">Afficher la carte du repère enregistré</button>}
+      {notice && <p role="status" className="mt-2 text-[11px] leading-4 text-amber-700">{notice}</p>}
+    </section>
+  );
+}
+
+function CreationEditor({ target, data, onUpdate, onDelete, onSelectNode, onAddGroup, onOpenMap }) {
   const [newGroupName, setNewGroupName] = useState("");
   useEffect(() => setNewGroupName(""), [target?.type, target?.id]);
   if (!target) return <div className="p-8 text-sm text-stone-500">Sélectionnez un élément pour ouvrir sa fiche.</div>;
@@ -1021,15 +1122,12 @@ function CreationEditor({ target, data, onUpdate, onDelete, onSelectNode, onAddG
         <button onClick={() => onDelete(target)} className="rounded-lg p-2 text-stone-400 transition hover:bg-red-50 hover:text-red-600" title="Supprimer cet élément"><Icon name="trash" size={17} /></button>
       </div>
 
-      {target.type !== "node" && <>
-        <ImagePasteField target={target} item={item} data={data} onUpdate={onUpdate} />
-        <AttachmentsField target={target} item={item} data={data} onUpdate={onUpdate} />
-      </>}
-
       {target.type === "character" && (
         <div className="space-y-5">
+          <Field label="Nom"><input className={inputCls} value={item.name || ""} onChange={(e) => onUpdate(target, { name: e.target.value })} /></Field>
+          <ImagePasteField target={target} item={item} data={data} onUpdate={onUpdate} />
+          <AttachmentsField target={target} item={item} data={data} onUpdate={onUpdate} />
           <div className="grid grid-cols-2 gap-4">
-            <div className="col-span-2"><Field label="Nom"><input className={inputCls} value={item.name || ""} onChange={(e) => onUpdate(target, { name: e.target.value })} /></Field></div>
             <Field label="Âge"><input type="number" className={inputCls} value={item.age || ""} onChange={(e) => onUpdate(target, { age: e.target.value })} /></Field>
             <Field label="Occupation"><input className={inputCls} value={item.occupation || ""} onChange={(e) => onUpdate(target, { occupation: e.target.value })} /></Field>
             <Field label="Date de naissance"><input className={inputCls} value={item.birth || ""} onChange={(e) => onUpdate(target, { birth: e.target.value })} /></Field>
@@ -1055,6 +1153,9 @@ function CreationEditor({ target, data, onUpdate, onDelete, onSelectNode, onAddG
       {(target.type === "place" || target.type === "period") && (
         <div className="space-y-5">
           <Field label={target.type === "place" ? "Nom du lieu" : "Nom de la période"}><input className={inputCls} value={item.title || ""} onChange={(e) => onUpdate(target, { title: e.target.value })} /></Field>
+          <ImagePasteField target={target} item={item} data={data} onUpdate={onUpdate} />
+          <AttachmentsField target={target} item={item} data={data} onUpdate={onUpdate} />
+          {target.type === "place" && <MapMarkerField target={target} item={item} data={data} onUpdate={onUpdate} onOpenMap={onOpenMap} />}
           <div className="grid grid-cols-2 gap-4">
             <Field label="Élément parent"><select className={inputCls} value={actualParentId} onChange={(e) => onUpdate(target, { parentId: e.target.value })}><option value="">Racine</option>{parentOptions.filter((option) => option.id !== item.id && !findNode(item.children || [], option.id)).map((option) => <option key={option.id} value={option.id}>{" ".repeat(option.depth * 2)}{option.title}</option>)}</select></Field>
             {target.type === "period" ? <Field label="Région"><input className={inputCls} value={item.region || ""} onChange={(e) => onUpdate(target, { region: e.target.value })} /></Field> : <Field label="Type"><input className={inputCls} value="Lieu" disabled /></Field>}
@@ -1095,6 +1196,7 @@ function App() {
   const [exportStatus, setExportStatus] = useState("");
   const [characterSearch, setCharacterSearch] = useState("");
   const [cardIndex, setCardIndex] = useState(0);
+  const [highlightedPlaceId, setHighlightedPlaceId] = useState("");
   const importRef = useRef(null);
   const imageRef = useRef(null);
 
@@ -1175,6 +1277,19 @@ function App() {
     setCenterTab("creation");
   };
 
+  const openPlaceMap = (place) => {
+    const marker = place?.mapMarker;
+    if (!marker) return;
+    const index = data.images.findIndex((image) => image.id === marker.imageId);
+    if (index < 0) {
+      window.alert("La carte associée à ce repère n’existe plus. Choisissez une autre carte dans la fiche du lieu.");
+      return;
+    }
+    setCardIndex(index);
+    setHighlightedPlaceId(place.id);
+    setCenterTab("cartes");
+  };
+
   const selectNode = (id) => {
     setSelectedId(id);
     setPageIndex(0);
@@ -1233,7 +1348,7 @@ function App() {
   };
 
   const addPlace = (parentId = null) => {
-    const place = { id: uid("place"), title: "Nouveau lieu", description: "", notes: "", imageSrc: "", imageName: "", attachments: [], children: [] };
+    const place = { id: uid("place"), title: "Nouveau lieu", description: "", notes: "", imageSrc: "", imageName: "", attachments: [], mapMarker: null, children: [] };
     setData((prev) => ({ ...prev, places: parentId ? addChildRecursive(prev.places, parentId, place) : [...prev.places, place] }));
     if (parentId) setExpanded((prev) => ({ ...prev, [parentId]: true }));
     setRightSelection({ type: "place", id: place.id });
@@ -1432,6 +1547,12 @@ function App() {
   };
 
   const currentCard = data.images[cardIndex];
+  const currentMapMarkers = currentCard ? flattenTree(data.places).filter((place) => place.mapMarker?.imageId === currentCard.id).map((place) => ({
+    id: place.id,
+    title: place.title || "Sans titre",
+    x: place.mapMarker.x,
+    y: place.mapMarker.y
+  })) : [];
   const tabButton = (active) => `rounded-lg px-3 py-2 text-xs font-medium transition ${active ? "bg-stone-800 text-white shadow-sm" : "text-stone-500 hover:bg-stone-200 hover:text-stone-800"}`;
 
   return (
@@ -1625,19 +1746,21 @@ function App() {
               </>
             )}
 
-            {centerTab === "creation" && <div className="min-h-0 flex-1 overflow-auto bg-[#dfdcd5] codex-center p-6 codex-scroll"><CreationEditor target={creationTarget} data={data} onUpdate={updateTarget} onDelete={deleteTarget} onAddGroup={addGroup} onSelectNode={(id) => { selectNode(id); openCreation("node", id); }} /></div>}
+            {centerTab === "creation" && <div className="min-h-0 flex-1 overflow-auto bg-[#dfdcd5] codex-center p-6 codex-scroll"><CreationEditor target={creationTarget} data={data} onUpdate={updateTarget} onDelete={deleteTarget} onAddGroup={addGroup} onOpenMap={openPlaceMap} onSelectNode={(id) => { selectNode(id); openCreation("node", id); }} /></div>}
 
             {centerTab === "cartes" && <div className="min-h-0 flex-1 overflow-auto p-6 codex-scroll">
               <div className="mx-auto max-w-3xl">
                 <div className="mb-4 flex items-center justify-between"><div><h2 className="font-serif text-2xl text-stone-800">Cartes du monde</h2><p className="mt-1 text-xs text-stone-500">Faites défiler les documents ou importez vos propres images.</p></div><button className={subtleButtonCls} onClick={() => imageRef.current?.click()}><Icon name="upload" size={14} /> Importer</button><input ref={imageRef} type="file" accept="image/*" className="hidden" onChange={importImage} /></div>
                 {currentCard ? <>
                   <div className="relative overflow-hidden rounded-2xl border border-stone-300 bg-white page-shadow">
-                    <div className="h-[430px] bg-stone-200">{currentCard.src ? <img src={currentCard.src} alt={currentCard.title} className="h-full w-full object-contain" /> : <MapIllustration variant={currentCard.variant} />}</div>
+                    <div className="max-h-[430px] overflow-y-auto bg-stone-200 codex-scroll">
+                      <MapSurface image={currentCard} markers={currentMapMarkers} highlightedPlaceId={highlightedPlaceId} onMarkerClick={(marker) => openCreation("place", marker.id)} />
+                    </div>
                     <button className="absolute left-4 top-1/2 -translate-y-1/2 rounded-full bg-white/90 p-3 text-stone-700 shadow-lg hover:bg-white disabled:opacity-30" disabled={cardIndex === 0} onClick={() => setCardIndex((index) => index - 1)}><Icon name="left" size={20} /></button>
                     <button className="absolute right-4 top-1/2 -translate-y-1/2 rounded-full bg-white/90 p-3 text-stone-700 shadow-lg hover:bg-white disabled:opacity-30" disabled={cardIndex === data.images.length - 1} onClick={() => setCardIndex((index) => index + 1)}><Icon name="right" size={20} /></button>
                     <div className="absolute bottom-4 left-1/2 -translate-x-1/2 rounded-full bg-stone-900/75 px-3 py-1 text-[10px] text-white">{cardIndex + 1} / {data.images.length}</div>
                   </div>
-                  <div className="mt-4 text-center"><h3 className="font-serif text-xl">{currentCard.title}</h3><p className="mt-1 text-sm text-stone-500">{currentCard.legend}</p></div>
+                  <div className="mt-4 text-center"><h3 className="font-serif text-xl">{currentCard.title}</h3><p className="mt-1 text-sm text-stone-500">{currentCard.legend}</p>{currentMapMarkers.length > 0 && <p className="mt-2 text-[11px] font-medium text-amber-700">{currentMapMarkers.length} lieu{currentMapMarkers.length > 1 ? "x" : ""} répéré{currentMapMarkers.length > 1 ? "s" : ""} · Cliquez sur un marqueur pour ouvrir sa fiche</p>}</div>
                   <div className="mt-5 flex justify-center gap-3">{data.images.map((image, index) => <button key={image.id} onClick={() => setCardIndex(index)} className={`h-16 w-24 overflow-hidden rounded-lg border-2 bg-white transition ${index === cardIndex ? "border-amber-600" : "border-transparent opacity-60 hover:opacity-100"}`}>{image.src ? <img src={image.src} alt="" className="h-full w-full object-cover" /> : <MapIllustration variant={image.variant} />}</button>)}</div>
                 </> : <div className="rounded-2xl border border-dashed border-stone-400 p-16 text-center text-sm text-stone-500">Importez une première carte.</div>}
               </div>
