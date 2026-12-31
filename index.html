@@ -647,7 +647,7 @@ function Field({ label, children, hint }) {
   );
 }
 
-function TreeBranch({ nodes, depth = 0, selectedId, onSelect, onAdd, onRemove, expanded, onToggle, icon = "file", badge }) {
+function TreeBranch({ nodes, depth = 0, selectedId, onSelect, onOpen, onAdd, onRemove, expanded, onToggle, icon = "file", badge }) {
   return (nodes || []).map((node) => {
     const hasChildren = node.children && node.children.length > 0;
     const isOpen = expanded[node.id] !== false;
@@ -665,7 +665,7 @@ function TreeBranch({ nodes, depth = 0, selectedId, onSelect, onAdd, onRemove, e
           >
             <span className="transition-transform" style={{ transform: isOpen ? "rotate(90deg)" : "none" }}><Icon name="chevron" size={13} /></span>
           </button>
-          <button className="flex min-w-0 flex-1 items-center gap-2 py-2 text-left" onClick={() => onSelect(node.id)}>
+          <button className="flex min-w-0 flex-1 items-center gap-2 py-2 text-left" onClick={() => onSelect(node.id)} onDoubleClick={() => onOpen?.(node.id)} title={onOpen ? "Double-cliquez pour ouvrir la fiche" : undefined}>
             <Icon name={icon} size={14} className={selected ? "text-amber-700" : "text-stone-400"} />
             <span className="truncate">{node.title || node.name || "Sans titre"}</span>
             {badge && <span className="ml-auto pr-1 text-[9px] text-stone-400">{badge(node)}</span>}
@@ -676,7 +676,7 @@ function TreeBranch({ nodes, depth = 0, selectedId, onSelect, onAdd, onRemove, e
           </div>
         </div>
         {hasChildren && isOpen && (
-          <TreeBranch nodes={node.children} depth={depth + 1} selectedId={selectedId} onSelect={onSelect} onAdd={onAdd} onRemove={onRemove} expanded={expanded} onToggle={onToggle} icon={icon} badge={badge} />
+          <TreeBranch nodes={node.children} depth={depth + 1} selectedId={selectedId} onSelect={onSelect} onOpen={onOpen} onAdd={onAdd} onRemove={onRemove} expanded={expanded} onToggle={onToggle} icon={icon} badge={badge} />
         )}
       </div>
     );
@@ -790,6 +790,203 @@ function Timeline({ periods, wordsPerPage, selectedPeriodId, onSelect }) {
   );
 }
 
+const MAX_PDF_SIZE = 2 * 1024 * 1024;
+const MAX_IMAGE_SIZE = 10 * 1024 * 1024;
+const STORAGE_SOFT_LIMIT = 4500000;
+
+function readFileAsDataUrl(file) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(reader.result);
+    reader.onerror = () => reject(reader.error || new Error("Impossible de lire ce fichier."));
+    reader.readAsDataURL(file);
+  });
+}
+
+function formatFileSize(bytes) {
+  const value = Number(bytes) || 0;
+  if (value < 1024) return `${value} o`;
+  if (value < 1024 * 1024) return `${(value / 1024).toFixed(1)} Ko`;
+  return `${(value / (1024 * 1024)).toFixed(1)} Mo`;
+}
+
+function hasStorageRoom(data, additions, replacedLength = 0) {
+  try {
+    const currentLength = JSON.stringify(data).length;
+    const addedLength = additions.reduce((total, value) => total + value.length, 0);
+    return currentLength + addedLength - replacedLength <= STORAGE_SOFT_LIMIT;
+  } catch (error) {
+    return false;
+  }
+}
+
+async function prepareImageDataUrl(file) {
+  const original = await readFileAsDataUrl(file);
+  if (file.size <= 500 * 1024 || file.type === "image/gif") return original;
+  return new Promise((resolve) => {
+    const image = new Image();
+    image.onload = () => {
+      const maxDimension = 1400;
+      const scale = Math.min(1, maxDimension / Math.max(image.naturalWidth || 1, image.naturalHeight || 1));
+      const canvas = document.createElement("canvas");
+      canvas.width = Math.max(1, Math.round((image.naturalWidth || 1) * scale));
+      canvas.height = Math.max(1, Math.round((image.naturalHeight || 1) * scale));
+      const context = canvas.getContext("2d");
+      if (!context) {
+        resolve(original);
+        return;
+      }
+      context.fillStyle = "#ffffff";
+      context.fillRect(0, 0, canvas.width, canvas.height);
+      context.drawImage(image, 0, 0, canvas.width, canvas.height);
+      const compressed = canvas.toDataURL("image/jpeg", 0.84);
+      resolve(compressed.length < original.length ? compressed : original);
+    };
+    image.onerror = () => resolve(original);
+    image.src = original;
+  });
+}
+
+function ImagePasteField({ target, item, data, onUpdate }) {
+  const [notice, setNotice] = useState("");
+  const [busy, setBusy] = useState(false);
+  const fileInputRef = useRef(null);
+  useEffect(() => setNotice(""), [target.type, target.id]);
+
+  const acceptImage = async (file) => {
+    if (!file || busy) return;
+    if (!file.type.startsWith("image/")) {
+      setNotice("Le presse-papiers ou le fichier ne contient pas une image prise en charge.");
+      return;
+    }
+    if (file.size > MAX_IMAGE_SIZE) {
+      setNotice("Cette image dépasse 10 Mo. Choisissez une image plus légère.");
+      return;
+    }
+    setBusy(true);
+    setNotice("");
+    try {
+      const dataUrl = await prepareImageDataUrl(file);
+      if (!hasStorageRoom(data, [dataUrl], (item.imageSrc || "").length)) {
+        throw new Error("Le stockage local est presque plein. Retirez des pièces jointes ou exportez votre sauvegarde avant d’ajouter cette image.");
+      }
+      onUpdate(target, { imageSrc: dataUrl, imageName: file.name || "image-collee.png" });
+      setNotice("Image ajoutée à la fiche.");
+    } catch (error) {
+      setNotice(error?.message || "Impossible d’ajouter cette image.");
+    } finally {
+      setBusy(false);
+      if (fileInputRef.current) fileInputRef.current.value = "";
+    }
+  };
+
+  const handlePaste = (event) => {
+    const items = Array.from(event.clipboardData?.items || []);
+    let file = items.find((entry) => entry.type.startsWith("image/"))?.getAsFile();
+    if (!file) file = Array.from(event.clipboardData?.files || []).find((entry) => entry.type.startsWith("image/"));
+    event.preventDefault();
+    if (!file) {
+      setNotice("Aucune image trouvée dans le presse-papiers.");
+      return;
+    }
+    acceptImage(file);
+  };
+
+  return (
+    <section className="mb-6" aria-label="Image de la fiche">
+      <div className="mb-2 flex items-center justify-between">
+        <h3 className="text-[11px] font-semibold uppercase tracking-[0.08em] text-stone-600">Image de la fiche</h3>
+        {item.imageSrc && <button type="button" onClick={() => onUpdate(target, { imageSrc: "", imageName: "" })} className="text-[11px] font-medium text-red-600 hover:text-red-800">Retirer</button>}
+      </div>
+      <div
+        tabIndex={0}
+        onPaste={handlePaste}
+        onClick={(event) => event.currentTarget.focus()}
+        className="flex h-52 cursor-pointer items-center justify-center overflow-hidden rounded-xl border-2 border-dashed border-stone-300 bg-stone-50 outline-none transition focus:border-amber-500 focus:ring-2 focus:ring-amber-200"
+        aria-label="Zone image. Cliquez ici puis utilisez Ctrl+V pour coller une image."
+      >
+        {item.imageSrc ? <img src={item.imageSrc} alt={item.imageName || "Image de la fiche"} className="h-full w-full object-contain" /> : <div className="px-6 text-center text-stone-400">
+          <Icon name="image" size={30} className="mx-auto mb-3" />
+          <p className="text-sm font-medium text-stone-600">Cliquez dans ce cadre, puis Ctrl+V</p>
+          <p className="mt-1 text-[11px]">Collez une image du presse-papiers ici</p>
+        </div>}
+      </div>
+      <div className="mt-2 flex items-center justify-between gap-3">
+        <p className="text-[10px] leading-4 text-stone-400">Le cadre doit être sélectionné pour le collage.</p>
+        <button type="button" disabled={busy} onClick={() => fileInputRef.current?.click()} className={`${subtleButtonCls} shrink-0 disabled:opacity-50`}>{busy ? "Traitement…" : "Choisir une image"}</button>
+      </div>
+      <input ref={fileInputRef} type="file" accept="image/*" className="hidden" onChange={(event) => acceptImage(event.target.files?.[0])} />
+      {notice && <p role="status" className="mt-2 text-[11px] leading-4 text-amber-700">{notice}</p>}
+    </section>
+  );
+}
+
+function AttachmentsField({ target, item, data, onUpdate }) {
+  const [notice, setNotice] = useState("");
+  const [busy, setBusy] = useState(false);
+  const fileInputRef = useRef(null);
+  const attachments = item.attachments || [];
+  useEffect(() => setNotice(""), [target.type, target.id]);
+
+  const addFiles = async (fileList) => {
+    const files = Array.from(fileList || []);
+    if (!files.length || busy) return;
+    setBusy(true);
+    setNotice("");
+    try {
+      const additions = [];
+      for (const file of files) {
+        const isPdf = file.type === "application/pdf" || file.name.toLowerCase().endsWith(".pdf");
+        const isImage = file.type.startsWith("image/");
+        if (!isPdf && !isImage) throw new Error(`${file.name} : seuls les PDF et les images sont acceptés.`);
+        if (isPdf && file.size > MAX_PDF_SIZE) throw new Error(`${file.name} dépasse 2 Mo. Choisissez un PDF plus léger.`);
+        if (isImage && file.size > MAX_IMAGE_SIZE) throw new Error(`${file.name} dépasse 10 Mo.`);
+        const dataUrl = isImage ? await prepareImageDataUrl(file) : await readFileAsDataUrl(file);
+        additions.push({ id: uid("attachment"), name: file.name, type: isPdf ? "application/pdf" : file.type, size: file.size, dataUrl });
+      }
+      if (!hasStorageRoom(data, additions.map((attachment) => attachment.dataUrl))) {
+        throw new Error("Le stockage local est presque plein. Retirez des pièces jointes ou exportez votre sauvegarde avant de continuer.");
+      }
+      onUpdate(target, { attachments: [...attachments, ...additions] });
+      setNotice(`${additions.length} pièce${additions.length > 1 ? "s" : ""} jointe${additions.length > 1 ? "s" : ""} ajoutée${additions.length > 1 ? "s" : ""}.`);
+    } catch (error) {
+      setNotice(error?.message || "Impossible d’ajouter ces fichiers.");
+    } finally {
+      setBusy(false);
+      if (fileInputRef.current) fileInputRef.current.value = "";
+    }
+  };
+
+  const removeAttachment = (attachment) => {
+    if (!window.confirm(`Retirer « ${attachment.name} » de cette fiche ?`)) return;
+    onUpdate(target, { attachments: attachments.filter((entry) => entry.id !== attachment.id) });
+    setNotice("Pièce jointe retirée.");
+  };
+
+  return (
+    <section className="mb-6 rounded-xl border border-stone-200 bg-stone-50/50 p-4" aria-label="Pièces jointes">
+      <div className="flex items-center justify-between gap-3">
+        <div>
+          <h3 className="text-[11px] font-semibold uppercase tracking-[0.08em] text-stone-600">Documents et images joints</h3>
+          <p className="mt-1 text-[10px] text-stone-400">PDF de 2 Mo maximum par fichier</p>
+        </div>
+        <button type="button" disabled={busy} onClick={() => fileInputRef.current?.click()} className={`${subtleButtonCls} shrink-0 disabled:opacity-50`}><Icon name="plus" size={13} />{busy ? "Ajout…" : "Ajouter"}</button>
+      </div>
+      <input ref={fileInputRef} type="file" multiple accept="application/pdf,image/*" className="hidden" onChange={(event) => addFiles(event.target.files)} />
+      {attachments.length > 0 ? <ul className="mt-3 max-h-64 space-y-2 overflow-y-auto codex-scroll">
+        {attachments.map((attachment) => <li key={attachment.id} className="flex items-center gap-3 rounded-lg border border-stone-200 bg-white p-2">
+          {(attachment.type || "").startsWith("image/") ? <img src={attachment.dataUrl} alt="" className="h-11 w-11 shrink-0 rounded-lg object-cover" /> : <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg bg-red-50 text-red-700"><Icon name="file" size={20} /></div>}
+          <div className="min-w-0 flex-1"><p className="truncate text-xs font-medium text-stone-700" title={attachment.name}>{attachment.name}</p><p className="mt-0.5 text-[10px] text-stone-400">{attachment.type === "application/pdf" ? "PDF" : "Image"} · {formatFileSize(attachment.size)}</p></div>
+          <a href={attachment.dataUrl} download={attachment.name} className="rounded-lg p-2 text-stone-400 transition hover:bg-stone-100 hover:text-amber-700" title={`Télécharger ${attachment.name}`}><Icon name="download" size={15} /></a>
+          <button type="button" onClick={() => removeAttachment(attachment)} className="rounded-lg p-2 text-stone-400 transition hover:bg-red-50 hover:text-red-600" title={`Retirer ${attachment.name}`}><Icon name="trash" size={15} /></button>
+        </li>)}
+      </ul> : <p className="mt-3 rounded-lg border border-dashed border-stone-300 px-3 py-4 text-center text-[11px] text-stone-400">Aucun document joint pour le moment.</p>}
+      <p className="mt-3 text-[10px] leading-4 text-stone-400">Les fichiers sont inclus dans la sauvegarde JSON et comptent dans le stockage local du navigateur.</p>
+      {notice && <p role="status" className="mt-2 text-[11px] leading-4 text-amber-700">{notice}</p>}
+    </section>
+  );
+}
+
 function CreationEditor({ target, data, onUpdate, onDelete, onSelectNode, onAddGroup }) {
   const [newGroupName, setNewGroupName] = useState("");
   useEffect(() => setNewGroupName(""), [target?.type, target?.id]);
@@ -823,6 +1020,11 @@ function CreationEditor({ target, data, onUpdate, onDelete, onSelectNode, onAddG
         </div>
         <button onClick={() => onDelete(target)} className="rounded-lg p-2 text-stone-400 transition hover:bg-red-50 hover:text-red-600" title="Supprimer cet élément"><Icon name="trash" size={17} /></button>
       </div>
+
+      {target.type !== "node" && <>
+        <ImagePasteField target={target} item={item} data={data} onUpdate={onUpdate} />
+        <AttachmentsField target={target} item={item} data={data} onUpdate={onUpdate} />
+      </>}
 
       {target.type === "character" && (
         <div className="space-y-5">
@@ -1031,14 +1233,14 @@ function App() {
   };
 
   const addPlace = (parentId = null) => {
-    const place = { id: uid("place"), title: "Nouveau lieu", description: "", notes: "", children: [] };
+    const place = { id: uid("place"), title: "Nouveau lieu", description: "", notes: "", imageSrc: "", imageName: "", attachments: [], children: [] };
     setData((prev) => ({ ...prev, places: parentId ? addChildRecursive(prev.places, parentId, place) : [...prev.places, place] }));
     if (parentId) setExpanded((prev) => ({ ...prev, [parentId]: true }));
     setRightSelection({ type: "place", id: place.id });
   };
 
   const addPeriod = (parentId = null) => {
-    const period = { id: uid("period"), title: "Nouvelle période", start: "1200", end: "1300", region: "Eldara", description: "", notes: "", children: [] };
+    const period = { id: uid("period"), title: "Nouvelle période", start: "1200", end: "1300", region: "Eldara", description: "", notes: "", imageSrc: "", imageName: "", attachments: [], children: [] };
     setData((prev) => ({ ...prev, periods: parentId ? addChildRecursive(prev.periods, parentId, period) : [...prev.periods, period] }));
     if (parentId) setExpanded((prev) => ({ ...prev, [parentId]: true }));
     setRightSelection({ type: "period", id: period.id });
@@ -1072,7 +1274,7 @@ function App() {
   };
 
   const addCharacter = () => {
-    const character = { id: uid("char"), name: "Nouveau personnage", age: "", birth: "", death: "", occupation: "", parents: "", children: "", originId: "", groupIds: [], description: "", notes: "" };
+    const character = { id: uid("char"), name: "Nouveau personnage", age: "", birth: "", death: "", occupation: "", parents: "", children: "", originId: "", groupIds: [], description: "", notes: "", imageSrc: "", imageName: "", attachments: [] };
     setData((prev) => ({ ...prev, characters: [...prev.characters, character] }));
     openCreation("character", character.id);
   };
@@ -1448,9 +1650,9 @@ function App() {
             </div>
 
             {(rightTab === "lieux" || rightTab === "periodes") && <>
-              <div className="flex items-center justify-between px-4 pb-2 pt-4"><div><h2 className="text-xs font-semibold uppercase tracking-[0.12em] text-stone-600">{rightTab === "lieux" ? "Arborescence des lieux" : "Arborescence des périodes"}</h2><p className="mt-1 text-[10px] text-stone-400">Ajoutez des éléments imbriqués</p></div><button onClick={() => rightTab === "lieux" ? addPlace() : addPeriod()} className="rounded-lg bg-stone-800 p-2 text-white hover:bg-amber-700"><Icon name="plus" size={14} /></button></div>
+              <div className="flex items-center justify-between px-4 pb-2 pt-4"><div><h2 className="text-xs font-semibold uppercase tracking-[0.12em] text-stone-600">{rightTab === "lieux" ? "Arborescence des lieux" : "Arborescence des périodes"}</h2><p className="mt-1 text-[10px] text-stone-400">Double-cliquez pour ouvrir une fiche</p></div><button onClick={() => rightTab === "lieux" ? addPlace() : addPeriod()} className="rounded-lg bg-stone-800 p-2 text-white hover:bg-amber-700"><Icon name="plus" size={14} /></button></div>
               <div className="min-h-0 flex-1 overflow-y-auto px-2 codex-scroll">
-                <TreeBranch nodes={rightTab === "lieux" ? data.places : data.periods} selectedId={rightSelection.id} onSelect={(id) => setRightSelection({ type: rightTab === "lieux" ? "place" : "period", id })} onAdd={rightTab === "lieux" ? addPlace : addPeriod} onRemove={rightTab === "lieux" ? removePlace : removePeriod} expanded={expanded} onToggle={toggleExpanded} icon={rightTab === "lieux" ? "pin" : "clock"} />
+                <TreeBranch nodes={rightTab === "lieux" ? data.places : data.periods} selectedId={rightSelection.id} onSelect={(id) => setRightSelection({ type: rightTab === "lieux" ? "place" : "period", id })} onOpen={(id) => openCreation(rightTab === "lieux" ? "place" : "period", id)} onAdd={rightTab === "lieux" ? addPlace : addPeriod} onRemove={rightTab === "lieux" ? removePlace : removePeriod} expanded={expanded} onToggle={toggleExpanded} icon={rightTab === "lieux" ? "pin" : "clock"} />
               </div>
               {rightSelectedItem && <div className="m-3 rounded-xl border border-stone-200 bg-white p-4 shadow-sm">
                 <div className="text-[10px] font-semibold uppercase tracking-wider text-amber-700">{rightTab === "lieux" ? "Lieu sélectionné" : "Période sélectionnée"}</div>
@@ -1463,7 +1665,7 @@ function App() {
 
             {rightTab === "personnages" && <>
               <div className="space-y-3 p-4 pb-2">
-                <div className="flex items-center justify-between"><div><h2 className="text-xs font-semibold uppercase tracking-[0.12em] text-stone-600">Personnages</h2><p className="mt-1 text-[10px] text-stone-400">Cliquez pour ouvrir sa fiche</p></div><button onClick={addCharacter} className="rounded-lg bg-stone-800 p-2 text-white hover:bg-amber-700"><Icon name="plus" size={14} /></button></div>
+                <div className="flex items-center justify-between"><div><h2 className="text-xs font-semibold uppercase tracking-[0.12em] text-stone-600">Personnages</h2><p className="mt-1 text-[10px] text-stone-400">Double-cliquez pour ouvrir sa fiche</p></div><button onClick={addCharacter} className="rounded-lg bg-stone-800 p-2 text-white hover:bg-amber-700"><Icon name="plus" size={14} /></button></div>
                 <div className="relative"><span className="absolute left-3 top-2.5 text-stone-400"><Icon name="search" size={14} /></span><input className={`${inputCls} pl-9`} placeholder="Rechercher…" value={characterSearch} onChange={(e) => setCharacterSearch(e.target.value)} /></div>
               </div>
               <div className="min-h-0 flex-1 space-y-2 overflow-y-auto p-3 codex-scroll">
@@ -1471,7 +1673,7 @@ function App() {
                   const origin = findNode(data.places, character.originId);
                   const groups = (character.groupIds || []).map((id) => (data.groups || []).find((group) => group.id === id)).filter(Boolean);
                   const initials = (character.name || "?").split(/\s+/).map((part) => part[0]).slice(0, 2).join("");
-                  return <button key={character.id} onClick={() => openCreation("character", character.id)} className={`w-full rounded-xl border p-3 text-left transition hover:border-amber-400 hover:bg-amber-50 ${creationTarget?.type === "character" && creationTarget.id === character.id && centerTab === "creation" ? "border-amber-400 bg-amber-50" : "border-stone-200 bg-white"}`}>
+                  return <button key={character.id} onClick={() => setRightSelection({ type: "character", id: character.id })} onDoubleClick={() => openCreation("character", character.id)} title="Double-cliquez pour ouvrir la fiche" className={`w-full rounded-xl border p-3 text-left transition hover:border-amber-400 hover:bg-amber-50 ${rightSelection.type === "character" && rightSelection.id === character.id ? "border-amber-400 bg-amber-50" : "border-stone-200 bg-white"}`}>
                     <div className="flex items-center gap-3"><div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-stone-800 font-serif text-sm text-amber-200">{initials}</div><div className="min-w-0 flex-1"><div className="truncate text-sm font-medium">{character.name}</div><div className="truncate text-[11px] text-stone-500">{character.occupation || "Occupation à définir"}{character.age ? ` · ${character.age} ans` : ""}</div></div><Icon name="right" size={14} className="text-stone-300" /></div>
                     {origin && <div className="mt-2 flex items-center gap-1 text-[10px] text-stone-400"><Icon name="pin" size={11} />{origin.title}</div>}
                     {groups.length > 0 && <div className="mt-2 flex flex-wrap gap-1">{groups.map((group) => <span key={group.id} className="rounded-full bg-amber-100 px-2 py-0.5 text-[9px] font-medium text-amber-900">{group.name}</span>)}</div>}
