@@ -1118,6 +1118,7 @@ function CreationEditor({ target, data, onUpdate, onDelete, onSelectNode, onAddG
   const title = target.type === "character" ? item.name : item.title;
   const typeLabel = { character: "Personnage", place: "Lieu", period: "Période", node: kindLabel(item.kind) }[target.type];
   const placeOptions = flattenTree(data.places);
+  const regionOptions = placeOptions.filter((place) => place.title && place.title.trim());
   const periodOptions = flattenTree(data.periods);
   const parentOptions = target.type === "place" ? placeOptions : periodOptions;
   const actualParentId = parentOptions.find((option) => option.id === item.id)?.parentId || "";
@@ -1174,7 +1175,15 @@ function CreationEditor({ target, data, onUpdate, onDelete, onSelectNode, onAddG
           {target.type === "place" && <MapMarkerField target={target} item={item} data={data} onUpdate={onUpdate} onOpenMap={onOpenMap} />}
           <div className="grid grid-cols-2 gap-4">
             <Field label="Élément parent"><select className={inputCls} value={actualParentId} onChange={(e) => onUpdate(target, { parentId: e.target.value })}><option value="">Racine</option>{parentOptions.filter((option) => option.id !== item.id && !findNode(item.children || [], option.id)).map((option) => <option key={option.id} value={option.id}>{" ".repeat(option.depth * 2)}{option.title}</option>)}</select></Field>
-            {target.type === "period" ? <Field label="Région"><input className={inputCls} value={item.region || ""} onChange={(e) => onUpdate(target, { region: e.target.value })} /></Field> : <Field label="Type"><input className={inputCls} value="Lieu" disabled /></Field>}
+            {target.type === "period" ? (
+              <Field label="Région">
+                <select aria-label="Région" className={inputCls} value={item.region || ""} onChange={(e) => onUpdate(target, { region: e.target.value })}>
+                  <option value="">Non définie</option>
+                  {regionOptions.map((place) => <option key={place.id} value={place.title}>{" ".repeat(place.depth * 2)}{place.title}</option>)}
+                  {item.region && !regionOptions.some((place) => place.title === item.region) && <option value={item.region}>{item.region}</option>}
+                </select>
+              </Field>
+            ) : <Field label="Type"><input className={inputCls} value="Lieu" disabled /></Field>}
             {target.type === "period" && <><Field label="Début"><input type="number" className={inputCls} value={item.start || ""} onChange={(e) => onUpdate(target, { start: e.target.value })} /></Field><Field label="Fin"><input type="number" className={inputCls} value={item.end || ""} onChange={(e) => onUpdate(target, { end: e.target.value })} /></Field></>}
           </div>
           <Field label="Description"><textarea className={`${inputCls} min-h-28 resize-y leading-6`} value={item.description || ""} onChange={(e) => onUpdate(target, { description: e.target.value })} /></Field>
@@ -1371,7 +1380,7 @@ function App() {
   };
 
   const addPeriod = (parentId = null) => {
-    const period = { id: uid("period"), title: "Nouvelle période", start: "1200", end: "1300", region: "Eldara", description: "", notes: "", imageSrc: "", imageName: "", attachments: [], children: [] };
+    const period = { id: uid("period"), title: "Nouvelle période", start: "1200", end: "1300", region: "", description: "", notes: "", imageSrc: "", imageName: "", attachments: [], children: [] };
     setData((prev) => ({ ...prev, periods: parentId ? addChildRecursive(prev.periods, parentId, period) : [...prev.periods, period] }));
     if (parentId) setExpanded((prev) => ({ ...prev, [parentId]: true }));
     setRightSelection({ type: "period", id: period.id });
