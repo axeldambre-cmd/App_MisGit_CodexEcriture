@@ -23,6 +23,22 @@
 const { useEffect, useMemo, useRef, useState } = React;
 
 const STORAGE_KEY = "codex-ecriture-prototype-v1";
+const BACKUP_INDEX_KEY = "codex-backup-file-index";
+let backupFileIndex = 0;
+
+function nextBackupFilename() {
+  const now = new Date();
+  const date = [now.getFullYear(), String(now.getMonth() + 1).padStart(2, "0"), String(now.getDate()).padStart(2, "0")].join("-");
+  let storedIndex = 0;
+  try {
+    const parsed = Number.parseInt(localStorage.getItem(BACKUP_INDEX_KEY) || "0", 10);
+    storedIndex = Number.isFinite(parsed) && parsed > 0 ? parsed : 0;
+  } catch (error) {}
+  backupFileIndex = Math.max(backupFileIndex, storedIndex) + 1;
+  try { localStorage.setItem(BACKUP_INDEX_KEY, String(backupFileIndex)); } catch (error) {}
+  return `codex-sauvegarde-${date}-${String(backupFileIndex).padStart(4, "0")}.json`;
+}
+
 const inputCls = "codex-input w-full rounded-lg border border-stone-300 bg-white px-3 py-2 text-sm text-stone-800 outline-none transition focus:border-amber-500 focus:ring-2 focus:ring-amber-100";
 const subtleButtonCls = "codex-subtle-button inline-flex items-center justify-center gap-1.5 rounded-lg border border-stone-300 bg-white px-3 py-2 text-xs font-medium text-stone-700 transition hover:border-amber-400 hover:text-amber-800";
 const FONT_STACKS = {
@@ -1449,21 +1465,22 @@ function App() {
     setCenterTab("redaction");
   };
 
-  const downloadData = () => {
+  const downloadData = (filename = nextBackupFilename()) => {
     const blob = new Blob([JSON.stringify(data, null, 2)], { type: "application/json" });
     const url = URL.createObjectURL(blob);
     const anchor = document.createElement("a");
     anchor.href = url;
-    anchor.download = "codex-sauvegarde.json";
+    anchor.download = filename;
     anchor.click();
     setTimeout(() => URL.revokeObjectURL(url), 0);
   };
 
   const saveDataAs = async () => {
+    const filename = nextBackupFilename();
     if (typeof window.showSaveFilePicker === "function") {
       try {
         const fileHandle = await window.showSaveFilePicker({
-          suggestedName: "codex-sauvegarde.json",
+          suggestedName: filename,
           types: [{
             description: "Sauvegarde Codex JSON",
             accept: { "application/json": [".json"] }
@@ -1481,7 +1498,7 @@ function App() {
         }
       }
     }
-    downloadData();
+    downloadData(filename);
     setSaveStatus("Sauvegarde JSON téléchargée");
   };
 
