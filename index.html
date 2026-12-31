@@ -51,7 +51,7 @@ const FONT_STACKS = {
 const FONT_BASE_SIZES = { Garamond: 14, Baskerville: 13.5, Georgia: 13, Arial: 12.5, "Courier New": 11.5 };
 
 const initialData = {
-  settings: { font: "Georgia", fontSizeMode: "auto", fontSize: 13, titleSize: 22, ratio: "1 / 1.52", wordsPerPage: 300, dark: false, settingsVersion: 3 },
+  settings: { font: "Georgia", fontSizeMode: "auto", fontSize: 13, titleSize: 22, ratio: "1 / 1.52", wordsPerPage: 300, dark: false, settingsVersion: 4 },
   cycleTypography: {
     "cycle-1": { fontSizeMode: "auto", fontSize: 13, titleSize: 22 }
   },
@@ -182,7 +182,7 @@ const initialData = {
       title: "Âge des Fondations",
       start: "-800",
       end: "-200",
-      region: "Monde",
+      region: "",
       description: "Premières cités et routes communes.",
       notes: "",
       children: []
@@ -192,7 +192,7 @@ const initialData = {
       title: "Moyen Âge des Royaumes",
       start: "800",
       end: "1500",
-      region: "Monde",
+      region: "",
       description: "Ère des dynasties et des grandes routes.",
       notes: "",
       children: [
@@ -206,7 +206,7 @@ const initialData = {
       title: "Époque des Lumières",
       start: "1500",
       end: "1800",
-      region: "Monde",
+      region: "",
       description: "Réseaux savants et transformations politiques.",
       notes: "",
       children: []
@@ -265,12 +265,44 @@ function migrateSettings(settings, cycles) {
     migrated.fontSize = getAutoFontSize(migrated.font, migrated.wordsPerPage, migrated.ratio);
     migrated.titleSize = findFirstTitleSize(cycles) || Number(migrated.titleSize) || 22;
   }
-  migrated.settingsVersion = 3;
+  migrated.settingsVersion = 4;
   return migrated;
+}
+
+function isWorldTitle(value) {
+  return String(value || "").trim().toLowerCase() === "monde";
+}
+
+function removeWorldPlaceNodes(nodes) {
+  return (nodes || []).flatMap((node) => {
+    const children = removeWorldPlaceNodes(node.children || []);
+    return isWorldTitle(node.title) ? children : [{ ...node, children }];
+  });
+}
+
+function clearWorldRegions(nodes) {
+  return (nodes || []).map((node) => ({
+    ...node,
+    region: isWorldTitle(node.region) ? "" : node.region,
+    children: clearWorldRegions(node.children || [])
+  }));
+}
+
+function migrateWorldData(data) {
+  const worldPlaceIds = flattenTree(data.places).filter((place) => isWorldTitle(place.title)).map((place) => place.id);
+  const cycles = worldPlaceIds.reduce((nodes, id) => removeReferenceRecursive(nodes, "placeIds", id), data.cycles || []);
+  return {
+    ...data,
+    places: removeWorldPlaceNodes(data.places),
+    periods: clearWorldRegions(data.periods),
+    cycles,
+    characters: (data.characters || []).map((character) => worldPlaceIds.includes(character.originId) ? { ...character, originId: "" } : character)
+  };
 }
 
 function normalizeData(parsed) {
   const base = cloneInitial();
+  const sourceVersion = Number(parsed.settings?.settingsVersion) || 1;
   const settings = migrateSettings(parsed.settings, parsed.cycles);
   const merged = {
     ...base,
@@ -279,8 +311,9 @@ function normalizeData(parsed) {
     images: parsed.images || base.images,
     groups: Array.isArray(parsed.groups) ? parsed.groups : base.groups
   };
+  const migrated = sourceVersion < 4 ? migrateWorldData(merged) : merged;
   const cycleTypography = { ...(parsed.cycleTypography || {}) };
-  for (const cycle of merged.cycles || []) {
+  for (const cycle of migrated.cycles || []) {
     if (!cycleTypography[cycle.id]) {
       cycleTypography[cycle.id] = {
         fontSizeMode: settings.fontSizeMode,
@@ -290,9 +323,9 @@ function normalizeData(parsed) {
     }
   }
   return {
-    ...merged,
+    ...migrated,
     cycleTypography,
-    characters: (merged.characters || []).map((character) => ({
+    characters: (migrated.characters || []).map((character) => ({
       ...character,
       groupIds: Array.isArray(character.groupIds) ? character.groupIds : []
     }))
@@ -400,6 +433,14 @@ function removeReferenceRecursive(nodes, key, id) {
     ...node,
     [key]: (node[key] || []).filter((itemId) => itemId !== id),
     children: removeReferenceRecursive(node.children || [], key, id)
+  }));
+}
+
+function clearMapMarkerRecursive(nodes, imageId) {
+  return (nodes || []).map((node) => ({
+    ...node,
+    mapMarker: node.mapMarker?.imageId === imageId ? null : node.mapMarker,
+    children: clearMapMarkerRecursive(node.children || [], imageId)
   }));
 }
 
@@ -1178,9 +1219,9 @@ function CreationEditor({ target, data, onUpdate, onDelete, onSelectNode, onAddG
             {target.type === "period" ? (
               <Field label="Région">
                 <select aria-label="Région" className={inputCls} value={item.region || ""} onChange={(e) => onUpdate(target, { region: e.target.value })}>
-                  <option value="">Non définie</option>
+                  <option value="">Non défini</option>
                   {regionOptions.map((place) => <option key={place.id} value={place.title}>{" ".repeat(place.depth * 2)}{place.title}</option>)}
-                  {item.region && !regionOptions.some((place) => place.title === item.region) && <option value={item.region}>{item.region}</option>}
+                  {item.region && !isWorldTitle(item.region) && !regionOptions.some((place) => place.title === item.region) && <option value={item.region}>{item.region}</option>}
                 </select>
               </Field>
             ) : <Field label="Type"><input className={inputCls} value="Lieu" disabled /></Field>}
@@ -1579,6 +1620,23 @@ function App() {
     x: place.mapMarker.x,
     y: place.mapMarker.y
   })) : [];
+
+  const removeCurrentCard = () => {
+    if (!currentCard) return;
+    const markerCount = currentMapMarkers.length;
+    const markerWarning = markerCount > 0
+      ? `\n\n${markerCount} repère${markerCount > 1 ? "s" : ""} ${markerCount > 1 ? "seront" : "sera"} également supprimé${markerCount > 1 ? "s" : ""}.`
+      : "";
+    if (!window.confirm(`Supprimer la carte « ${currentCard.title} » ?${markerWarning}`)) return;
+    setData((prev) => ({
+      ...prev,
+      images: prev.images.filter((image) => image.id !== currentCard.id),
+      places: clearMapMarkerRecursive(prev.places, currentCard.id)
+    }));
+    setCardIndex(Math.max(0, Math.min(cardIndex, data.images.length - 2)));
+    setHighlightedPlaceId("");
+  };
+
   const tabButton = (active) => `rounded-lg px-3 py-2 text-xs font-medium transition ${active ? "bg-stone-800 text-white shadow-sm" : "text-stone-500 hover:bg-stone-200 hover:text-stone-800"}`;
 
   return (
@@ -1776,7 +1834,14 @@ function App() {
 
             {centerTab === "cartes" && <div className="min-h-0 flex-1 overflow-auto p-6 codex-scroll">
               <div className="mx-auto max-w-3xl">
-                <div className="mb-4 flex items-center justify-between"><div><h2 className="font-serif text-2xl text-stone-800">Cartes du monde</h2><p className="mt-1 text-xs text-stone-500">Faites défiler les documents ou importez vos propres images.</p></div><button className={subtleButtonCls} onClick={() => imageRef.current?.click()}><Icon name="upload" size={14} /> Importer</button><input ref={imageRef} type="file" accept="image/*" className="hidden" onChange={importImage} /></div>
+                <div className="mb-4 flex items-center justify-between gap-3">
+                  <div><h2 className="font-serif text-2xl text-stone-800">Cartes du monde</h2><p className="mt-1 text-xs text-stone-500">Faites défiler les documents ou importez vos propres images.</p></div>
+                  <div className="flex shrink-0 items-center gap-2">
+                    <button type="button" className={subtleButtonCls} onClick={() => imageRef.current?.click()}><Icon name="upload" size={14} /> Importer</button>
+                    <button type="button" aria-label="Supprimer la carte" title="Supprimer la carte" disabled={!currentCard} onClick={removeCurrentCard} className={`${subtleButtonCls} text-red-600 hover:border-red-400 hover:text-red-800 disabled:opacity-40`}><Icon name="trash" size={14} /> Supprimer</button>
+                    <input ref={imageRef} type="file" accept="image/*" className="hidden" onChange={importImage} />
+                  </div>
+                </div>
                 {currentCard ? <>
                   <div className="relative overflow-hidden rounded-2xl border border-stone-300 bg-white page-shadow">
                     <div className="max-h-[430px] overflow-y-auto bg-stone-200 codex-scroll">
@@ -1806,7 +1871,7 @@ function App() {
               {rightSelectedItem && <div className="m-3 rounded-xl border border-stone-200 bg-white p-4 shadow-sm">
                 <div className="text-[10px] font-semibold uppercase tracking-wider text-amber-700">{rightTab === "lieux" ? "Lieu sélectionné" : "Période sélectionnée"}</div>
                 <h3 className="mt-2 font-serif text-lg">{rightSelectedItem.title}</h3>
-                {rightTab === "periodes" && <div className="mt-1 text-xs tabular-nums text-stone-500">{rightSelectedItem.start} – {rightSelectedItem.end} · {rightSelectedItem.region}</div>}
+                {rightTab === "periodes" && <div className="mt-1 text-xs tabular-nums text-stone-500">{rightSelectedItem.start} – {rightSelectedItem.end} · {rightSelectedItem.region || "Non défini"}</div>}
                 <p className="mt-2 line-clamp-3 text-xs leading-5 text-stone-500">{rightSelectedItem.description || "Aucune description pour le moment."}</p>
                 <button className={`${subtleButtonCls} mt-3 w-full`} onClick={() => openCreation(rightTab === "lieux" ? "place" : "period", rightSelectedItem.id)}><Icon name="edit" size={14} /> Ouvrir la fiche de création</button>
               </div>}
