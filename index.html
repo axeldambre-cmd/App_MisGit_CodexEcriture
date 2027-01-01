@@ -708,6 +708,7 @@ function Icon({ name, size = 16, className = "" }) {
     folder: <><path d="M3 7V5h7l2 2h9v12H3z" /></>,
     file: <><path d="M6 3h8l4 4v14H6zM14 3v5h5M9 13h6M9 17h6" /></>,
     pin: <><path d="M20 10c0 5-8 11-8 11S4 15 4 10a8 8 0 1 1 16 0Z" /><circle cx="12" cy="10" r="2.5" /></>,
+    polygon: <><path d="m12 3 9 7-3 10H6L3 10z" /><circle cx="12" cy="3" r="1.5" /><circle cx="21" cy="10" r="1.5" /><circle cx="18" cy="20" r="1.5" /><circle cx="6" cy="20" r="1.5" /><circle cx="3" cy="10" r="1.5" /></>,
     clock: <><circle cx="12" cy="12" r="9" /><path d="M12 7v5l3 2" /></>,
     users: <><circle cx="9" cy="8" r="3" /><path d="M3 20v-2a6 6 0 0 1 12 0v2M16 5a3 3 0 0 1 0 6M17 14a5 5 0 0 1 4 5v1" /></>,
     image: <><rect x="3" y="4" width="18" height="16" rx="2" /><circle cx="9" cy="10" r="2" /><path d="m3 17 5-4 4 3 4-5 5 6" /></>,
@@ -1104,10 +1105,44 @@ function AttachmentsField({ target, item, data, onUpdate }) {
   );
 }
 
-function MapSurface({ image, markers = [], highlightedPlaceId = "", onSurfaceClick, onMarkerClick, editing = false, maxHeight = 430 }) {
+function getMapMarkerType(marker) {
+  return marker?.type === "polygon" ? "polygon" : "point";
+}
+
+function cleanMapPoint(point) {
+  const x = Number(point?.x);
+  const y = Number(point?.y);
+  return {
+    x: Number(Math.min(100, Math.max(0, Number.isFinite(x) ? x : 0)).toFixed(2)),
+    y: Number(Math.min(100, Math.max(0, Number.isFinite(y) ? y : 0)).toFixed(2))
+  };
+}
+
+function getMapMarkerPoints(marker) {
+  if (getMapMarkerType(marker) !== "polygon" || !Array.isArray(marker?.points)) return [];
+  return marker.points.filter((point) => Number.isFinite(Number(point?.x)) && Number.isFinite(Number(point?.y))).map(cleanMapPoint);
+}
+
+function getPolygonCenter(points) {
+  const validPoints = (points || []).filter((point) => Number.isFinite(Number(point?.x)) && Number.isFinite(Number(point?.y)));
+  if (!validPoints.length) return { x: 0, y: 0 };
+  return validPoints.reduce((center, point) => ({ x: center.x + Number(point.x) / validPoints.length, y: center.y + Number(point.y) / validPoints.length }), { x: 0, y: 0 });
+}
+
+function getMapMarkerColor(marker) {
+  return /^#[0-9a-f]{6}$/i.test(marker?.color || "") ? marker.color : "#dc2626";
+}
+
+function getMapMarkerStrokeWidth(marker) {
+  const width = Number(marker?.strokeWidth);
+  return Number.isFinite(width) ? Math.min(8, Math.max(1, width)) : 2;
+}
+
+function MapSurface({ image, markers = [], highlightedPlaceId = "", onSurfaceClick, onMarkerClick, onVertexChange, editing = false, editMode = "point", maxHeight = 430 }) {
   const viewportRef = useRef(null);
   const contentRef = useRef(null);
   const dragRef = useRef(null);
+  const vertexDragRef = useRef(null);
   const frameRef = useRef(null);
   const zoomRef = useRef(1);
   const [zoom, setZoom] = useState(1);
@@ -1154,6 +1189,7 @@ function MapSurface({ image, markers = [], highlightedPlaceId = "", onSurfaceCli
     setZoom(1);
     setDragging(false);
     dragRef.current = null;
+    vertexDragRef.current = null;
     if (viewportRef.current) {
       viewportRef.current.scrollLeft = 0;
       viewportRef.current.scrollTop = 0;
@@ -1176,13 +1212,46 @@ function MapSurface({ image, markers = [], highlightedPlaceId = "", onSurfaceCli
     if (frameRef.current) cancelAnimationFrame(frameRef.current);
   }, []);
 
+  const getContentPoint = (clientX, clientY) => {
+    const rect = contentRef.current?.getBoundingClientRect();
+    if (!rect?.width || !rect?.height) return null;
+    return {
+      x: Math.min(100, Math.max(0, ((clientX - rect.left) / rect.width) * 100)),
+      y: Math.min(100, Math.max(0, ((clientY - rect.top) / rect.height) * 100))
+    };
+  };
+
   const handleSurfaceClick = (event) => {
     if (!onSurfaceClick || dragRef.current?.dragged) return;
-    const rect = contentRef.current?.getBoundingClientRect();
-    if (!rect?.width || !rect?.height) return;
-    const x = Math.min(100, Math.max(0, ((event.clientX - rect.left) / rect.width) * 100));
-    const y = Math.min(100, Math.max(0, ((event.clientY - rect.top) / rect.height) * 100));
-    onSurfaceClick({ x, y });
+    if (vertexDragRef.current) return;
+    const point = getContentPoint(event.clientX, event.clientY);
+    if (point) onSurfaceClick(point);
+  };
+
+  const startVertexDrag = (event, markerId, vertexIndex) => {
+    if (event.button !== 0 || !onVertexChange) return;
+    event.preventDefault();
+    event.stopPropagation();
+    event.currentTarget.setPointerCapture(event.pointerId);
+    vertexDragRef.current = { pointerId: event.pointerId, markerId, vertexIndex };
+  };
+
+  const moveVertex = (event, markerId) => {
+    const drag = vertexDragRef.current;
+    if (!drag || drag.pointerId !== event.pointerId || drag.markerId !== markerId) return;
+    event.preventDefault();
+    event.stopPropagation();
+    const point = getContentPoint(event.clientX, event.clientY);
+    if (point) onVertexChange(markerId, drag.vertexIndex, point);
+  };
+
+  const finishVertexDrag = (event, markerId) => {
+    const drag = vertexDragRef.current;
+    if (!drag || drag.pointerId !== event.pointerId || drag.markerId !== markerId) return;
+    event.preventDefault();
+    event.stopPropagation();
+    if (event.currentTarget.hasPointerCapture(event.pointerId)) event.currentTarget.releasePointerCapture(event.pointerId);
+    vertexDragRef.current = null;
   };
 
   const finishPointer = (event) => {
@@ -1197,7 +1266,7 @@ function MapSurface({ image, markers = [], highlightedPlaceId = "", onSurfaceCli
   return (
     <div className="w-full select-none">
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-stone-300 bg-[#f7f5f0] px-3 py-2">
-        <span className="text-[10px] leading-4 text-stone-500">{editing ? "Clic : placer · Ctrl + molette : zoom · Glisser : déplacer" : "Ctrl + molette : zoom · Clic-glisser : déplacer"}</span>
+        <span className="text-[10px] leading-4 text-stone-500">{editing ? editMode === "polygon" ? "Clic : ajouter un sommet · Glisser un sommet : le déplacer · Ctrl + molette : zoom" : "Clic : placer · Ctrl + molette : zoom · Glisser : déplacer" : "Ctrl + molette : zoom · Clic-glisser : déplacer"}</span>
         <div className="flex items-center gap-1">
           <button type="button" aria-label="Zoom arrière de la carte" title="Zoom arrière" disabled={zoom <= 0.5} onClick={() => changeZoom(zoomRef.current - 0.25)} className="rounded-md p-1.5 text-stone-600 hover:bg-stone-200 disabled:opacity-30"><Icon name="minus" size={14} /></button>
           <button type="button" onClick={resetZoom} title="Réinitialiser le zoom de la carte" className="min-w-[52px] rounded-md px-2 py-1 text-[11px] font-medium tabular-nums text-stone-600 hover:bg-stone-200" aria-live="polite">{Math.round(zoom * 100)} %</button>
@@ -1243,7 +1312,56 @@ function MapSurface({ image, markers = [], highlightedPlaceId = "", onSurfaceCli
       >
         <div ref={contentRef} className="relative select-none" style={{ width: `${zoom * 100}%`, margin: "0 auto" }} onClick={handleSurfaceClick}>
           {image.src ? <img src={image.src} alt={image.title} draggable={false} className="pointer-events-none block h-auto w-full" /> : <div className="pointer-events-none aspect-[8/5] w-full"><MapIllustration variant={image.variant} /></div>}
-          {markers.map((marker) => {
+          <svg className="absolute inset-0 h-full w-full" viewBox="0 0 100 100" preserveAspectRatio="none" style={{ pointerEvents: "none" }} aria-hidden={onMarkerClick ? undefined : true}>
+            {markers.filter((marker) => getMapMarkerType(marker) === "polygon").map((marker) => {
+              const points = getMapMarkerPoints(marker);
+              if (!points.length) return null;
+              const highlighted = highlightedPlaceId === marker.id;
+              const color = getMapMarkerColor(marker);
+              const strokeWidth = getMapMarkerStrokeWidth(marker);
+              const pointsAttribute = points.map((point) => `${point.x},${point.y}`).join(" ");
+              const openMarker = (event) => {
+                if (dragRef.current?.dragged) {
+                  event.preventDefault();
+                  event.stopPropagation();
+                  return;
+                }
+                if (onMarkerClick) {
+                  event.stopPropagation();
+                  onMarkerClick(marker);
+                }
+              };
+              const shapeProps = {
+                points: pointsAttribute,
+                fill: "none",
+                stroke: color,
+                strokeWidth: highlighted ? strokeWidth + 1 : strokeWidth,
+                vectorEffect: "non-scaling-stroke",
+                strokeLinejoin: "round",
+                strokeLinecap: "round",
+                tabIndex: onMarkerClick ? 0 : -1,
+                role: onMarkerClick ? "button" : undefined,
+                "aria-label": onMarkerClick ? `Ouvrir la fiche de ${marker.title}` : `Zone de ${marker.title}`,
+                style: { pointerEvents: onMarkerClick && !editing ? "stroke" : "none" },
+                onClick: openMarker,
+                onKeyDown: (event) => {
+                  if (onMarkerClick && (event.key === "Enter" || event.key === " ")) {
+                    event.preventDefault();
+                    onMarkerClick(marker);
+                  }
+                }
+              };
+              return <g key={marker.id} data-map-zone={marker.id}>
+                {points.length >= 3 ? <polygon {...shapeProps} /> : <polyline {...shapeProps} />}
+                {points.length < 3 && points.map((point, index) => <circle key={index} cx={point.x} cy={point.y} r="1.4" fill={color} stroke="white" strokeWidth="0.5" vectorEffect="non-scaling-stroke" style={{ pointerEvents: "none" }} />)}
+              </g>;
+            })}
+          </svg>
+          {markers.filter((marker) => getMapMarkerType(marker) === "polygon" && highlightedPlaceId === marker.id).map((marker) => {
+            const center = getPolygonCenter(getMapMarkerPoints(marker));
+            return <span key={`label-${marker.id}`} className="pointer-events-none absolute z-20 -translate-x-1/2 -translate-y-1/2 whitespace-nowrap rounded bg-stone-900 px-2 py-1 text-[10px] text-white shadow" style={{ left: `${center.x}%`, top: `${center.y}%` }}>{marker.title}</span>;
+          })}
+          {markers.filter((marker) => getMapMarkerType(marker) === "point").map((marker) => {
             const x = Math.min(100, Math.max(0, Number(marker.x) || 0));
             const y = Math.min(100, Math.max(0, Number(marker.y) || 0));
             const highlighted = highlightedPlaceId === marker.id;
@@ -1274,6 +1392,21 @@ function MapSurface({ image, markers = [], highlightedPlaceId = "", onSurfaceCli
               </button>
             );
           })}
+          {editing && editMode === "polygon" && onVertexChange && markers.filter((marker) => getMapMarkerType(marker) === "polygon").flatMap((marker) => getMapMarkerPoints(marker).map((point, index) => (
+            <button
+              key={`vertex-${marker.id}-${index}`}
+              type="button"
+              aria-label={`Déplacer le sommet ${index + 1} de ${marker.title}`}
+              title={`Sommet ${index + 1} : glisser pour le déplacer`}
+              className="absolute z-30 h-4 w-4 -translate-x-1/2 -translate-y-1/2 cursor-move touch-none rounded-full border-2 border-white shadow-md"
+              style={{ left: `${point.x}%`, top: `${point.y}%`, backgroundColor: getMapMarkerColor(marker) }}
+              onPointerDown={(event) => startVertexDrag(event, marker.id, index)}
+              onPointerMove={(event) => moveVertex(event, marker.id)}
+              onPointerUp={(event) => finishVertexDrag(event, marker.id)}
+              onPointerCancel={(event) => finishVertexDrag(event, marker.id)}
+              onClick={(event) => { event.preventDefault(); event.stopPropagation(); }}
+            />
+          )))}
         </div>
       </div>
     </div>
@@ -1282,56 +1415,133 @@ function MapSurface({ image, markers = [], highlightedPlaceId = "", onSurfaceCli
 
 function MapMarkerField({ target, item, data, onUpdate, onOpenMap }) {
   const [selectedImageId, setSelectedImageId] = useState(item.mapMarker?.imageId || data.images[0]?.id || "");
+  const [mode, setMode] = useState(getMapMarkerType(item.mapMarker));
+  const [zoneColor, setZoneColor] = useState(getMapMarkerColor(item.mapMarker));
+  const [zoneWidth, setZoneWidth] = useState(getMapMarkerStrokeWidth(item.mapMarker));
   const [notice, setNotice] = useState("");
   useEffect(() => {
     setSelectedImageId(item.mapMarker?.imageId || data.images[0]?.id || "");
+    setMode(getMapMarkerType(item.mapMarker));
+    setZoneColor(getMapMarkerColor(item.mapMarker));
+    setZoneWidth(getMapMarkerStrokeWidth(item.mapMarker));
     setNotice("");
   }, [target.id, data.images.length]);
 
   const selectedImage = data.images.find((image) => image.id === selectedImageId) || data.images[0];
   const savedMarker = item.mapMarker;
+  const savedType = getMapMarkerType(savedMarker);
+  const savedPoints = getMapMarkerPoints(savedMarker);
   const draftMarker = savedMarker && selectedImage && savedMarker.imageId === selectedImage.id ? savedMarker : null;
+  const draftType = draftMarker ? getMapMarkerType(draftMarker) : null;
+  const draftPoints = getMapMarkerPoints(draftMarker);
+  const hasSavedLocation = Boolean(savedMarker && (savedType === "point" || savedPoints.length));
 
   if (!selectedImage) {
-    return <section className="rounded-xl border border-dashed border-stone-300 p-4 text-xs text-stone-500">Importez d’abord une carte dans l’onglet Cartes pour positionner ce lieu.</section>;
+    return <section className="rounded-xl border border-dashed border-stone-300 p-4 text-xs text-stone-500">Importez d’abord une carte dans l’onglet Cartes pour localiser ce lieu.</section>;
   }
 
   const placeMarker = (point) => {
-    const marker = {
-      imageId: selectedImage.id,
-      x: Number(point.x.toFixed(2)),
-      y: Number(point.y.toFixed(2))
-    };
-    onUpdate(target, { mapMarker: marker });
-    setNotice(`Repère enregistré à X ${marker.x} % et Y ${marker.y} %.`);
+    const cleanPoint = cleanMapPoint(point);
+    if (mode === "point") {
+      const marker = { imageId: selectedImage.id, type: "point", ...cleanPoint };
+      onUpdate(target, { mapMarker: marker });
+      setNotice(`Pointeur enregistré à X ${marker.x} % et Y ${marker.y} %.`);
+      return;
+    }
+    const currentPoints = draftType === "polygon" ? draftPoints : [];
+    const points = [...currentPoints, cleanPoint];
+    onUpdate(target, { mapMarker: { imageId: selectedImage.id, type: "polygon", points, color: zoneColor, strokeWidth: zoneWidth } });
+    setNotice(points.length < 3
+      ? `Sommet ${points.length} enregistré. Ajoutez encore ${3 - points.length} point${3 - points.length > 1 ? "s" : ""} pour fermer la zone.`
+      : `Zone enregistrée avec ${points.length} sommets. Cliquez pour ajouter un sommet ou glissez ceux existants.`);
   };
 
+  const moveVertex = (markerId, vertexIndex, point) => {
+    if (markerId !== item.id || draftType !== "polygon") return;
+    const points = draftPoints.map((currentPoint, index) => index === vertexIndex ? cleanMapPoint(point) : currentPoint);
+    onUpdate(target, { mapMarker: { ...draftMarker, points, color: zoneColor, strokeWidth: zoneWidth } });
+  };
+
+  const updateZoneColor = (color) => {
+    setZoneColor(color);
+    if (draftType === "polygon") onUpdate(target, { mapMarker: { ...draftMarker, color, strokeWidth: zoneWidth } });
+  };
+
+  const updateZoneWidth = (width) => {
+    const strokeWidth = Number(width);
+    setZoneWidth(strokeWidth);
+    if (draftType === "polygon") onUpdate(target, { mapMarker: { ...draftMarker, color: zoneColor, strokeWidth } });
+  };
+
+  const removeLastPoint = () => {
+    if (draftType !== "polygon" || !draftPoints.length) return;
+    const points = draftPoints.slice(0, -1);
+    onUpdate(target, { mapMarker: points.length ? { ...draftMarker, points } : null });
+    setNotice(points.length ? "Dernier sommet retiré." : "Zone effacée. Cliquez sur la carte pour commencer une nouvelle zone.");
+  };
+
+  const removeLocation = () => {
+    onUpdate(target, { mapMarker: null });
+    setNotice(mode === "polygon" ? "Zone effacée. Cliquez sur la carte pour la redessiner." : "Localisation retirée.");
+  };
+
+  const visibleMarker = draftMarker ? {
+    ...draftMarker,
+    id: item.id,
+    title: item.title || "Sans titre",
+    type: draftType,
+    points: draftType === "polygon" ? draftPoints : undefined,
+    color: getMapMarkerColor(draftMarker),
+    strokeWidth: getMapMarkerStrokeWidth(draftMarker)
+  } : null;
+
   return (
-    <section className="rounded-xl border border-stone-200 bg-stone-50/50 p-4" aria-label="Repère du lieu sur une carte">
+    <section className="rounded-xl border border-stone-200 bg-stone-50/50 p-4" aria-label="Localisation du lieu sur une carte">
       <div className="flex items-center justify-between gap-3">
         <div>
-          <h3 className="text-[11px] font-semibold uppercase tracking-[0.08em] text-stone-600">Repère sur une carte</h3>
-          <p className="mt-1 text-[10px] text-stone-400">Cliquez sur l’image pour placer ou déplacer le lieu</p>
+          <h3 className="text-[11px] font-semibold uppercase tracking-[0.08em] text-stone-600">Localisation sur une carte</h3>
+          <p className="mt-1 text-[10px] text-stone-400">Choisissez un point précis ou dessinez les limites d’une zone</p>
         </div>
-        <button type="button" disabled={!savedMarker} onClick={() => onOpenMap(item)} className={`${subtleButtonCls} shrink-0 disabled:opacity-40`}><Icon name="pin" size={13} />Voir sur la carte</button>
+        <button type="button" disabled={!hasSavedLocation} onClick={() => onOpenMap(item)} className={`${subtleButtonCls} shrink-0 disabled:opacity-40`}><Icon name="pin" size={13} />Voir sur la carte</button>
       </div>
-      <select className={`${inputCls} mt-3`} value={selectedImage.id} onChange={(event) => { setSelectedImageId(event.target.value); setNotice(""); }} aria-label="Carte utilisée pour le repère">
+      <div className="mt-3 grid grid-cols-2 gap-1 rounded-lg bg-stone-200/70 p-1" role="group" aria-label="Type de localisation">
+        <button type="button" aria-pressed={mode === "point"} onClick={() => { setMode("point"); setNotice("Cliquez sur la carte pour placer ou déplacer le pointeur."); }} className={`flex items-center justify-center gap-1.5 rounded-md px-2 py-2 text-[11px] font-medium transition ${mode === "point" ? "bg-white text-amber-800 shadow-sm" : "text-stone-500 hover:text-stone-800"}`}><Icon name="pin" size={14} />Pointeur GPS</button>
+        <button type="button" aria-pressed={mode === "polygon"} onClick={() => { setMode("polygon"); setNotice("Cliquez sur la carte pour ajouter les sommets de la zone, au moins trois."); }} className={`flex items-center justify-center gap-1.5 rounded-md px-2 py-2 text-[11px] font-medium transition ${mode === "polygon" ? "bg-white text-amber-800 shadow-sm" : "text-stone-500 hover:text-stone-800"}`}><Icon name="polygon" size={14} />Zone polygonale</button>
+      </div>
+      <select className={`${inputCls} mt-3`} value={selectedImage.id} onChange={(event) => { setSelectedImageId(event.target.value); setNotice(""); }} aria-label="Carte utilisée pour la localisation">
         {data.images.map((image) => <option key={image.id} value={image.id}>{image.title}</option>)}
       </select>
+      {(mode === "polygon" || draftType === "polygon") && <div className="mt-3 flex flex-wrap items-center gap-x-5 gap-y-3 rounded-lg border border-stone-200 bg-white px-3 py-2.5">
+        <label className="flex items-center gap-2 text-[11px] font-medium text-stone-600">Couleur des arêtes
+          <input type="color" aria-label="Couleur des arêtes de la zone" value={zoneColor} onChange={(event) => updateZoneColor(event.target.value)} className="h-8 w-11 cursor-pointer rounded border border-stone-300 bg-white p-0.5" />
+          <span className="w-16 font-mono text-[10px] uppercase text-stone-400">{zoneColor}</span>
+        </label>
+        <label className="flex min-w-40 flex-1 items-center gap-2 text-[11px] font-medium text-stone-600">Épaisseur
+          <input type="range" min="1" max="8" step="0.5" aria-label="Épaisseur des arêtes de la zone" value={zoneWidth} onChange={(event) => updateZoneWidth(event.target.value)} className="min-w-20 flex-1 accent-amber-700" />
+          <span className="w-10 text-right text-[10px] tabular-nums text-stone-400">{zoneWidth} px</span>
+        </label>
+      </div>}
       <div className="mt-3 overflow-hidden rounded-xl border border-stone-300 bg-stone-200">
         <MapSurface
           image={selectedImage}
-          markers={draftMarker ? [{ id: item.id, title: item.title || "Sans titre", x: draftMarker.x, y: draftMarker.y }] : []}
+          markers={visibleMarker ? [visibleMarker] : []}
           onSurfaceClick={placeMarker}
+          onVertexChange={moveVertex}
           maxHeight={360}
           editing
+          editMode={mode}
         />
       </div>
+      <p className="mt-2 text-[10px] leading-4 text-stone-400">{mode === "polygon" ? draftPoints.length ? `${draftPoints.length} sommet${draftPoints.length > 1 ? "s" : ""} · Cliquez pour ajouter · Glissez un sommet pour le déplacer · Trois sommets ferment la zone` : "Cliquez sur la carte pour poser le premier sommet, puis ajoutez au moins deux autres points" : "Cliquez sur la carte pour placer ou déplacer le pointeur"}</p>
+      {mode === "polygon" && draftType === "polygon" && draftPoints.length > 0 && <div className="mt-2 flex flex-wrap gap-2">
+        <button type="button" onClick={removeLastPoint} className={`${subtleButtonCls} px-2.5 py-1.5 text-[10px]`}><Icon name="minus" size={12} />Retirer le dernier point</button>
+        <button type="button" onClick={removeLocation} className={`${subtleButtonCls} px-2.5 py-1.5 text-[10px] text-red-600 hover:border-red-400 hover:text-red-800`}><Icon name="trash" size={12} />Recommencer</button>
+      </div>}
       {savedMarker ? <div className="mt-3 flex items-center justify-between gap-3 text-[11px] text-stone-500">
-        <span>Repère enregistré : X {savedMarker.x} % · Y {savedMarker.y} %</span>
-        <button type="button" onClick={() => { onUpdate(target, { mapMarker: null }); setNotice("Repère retiré."); }} className="shrink-0 font-medium text-red-600 hover:text-red-800">Retirer</button>
-      </div> : <p className="mt-3 text-[11px] text-stone-400">Aucun repère enregistré pour ce lieu.</p>}
-      {savedMarker && savedMarker.imageId !== selectedImage.id && <button type="button" onClick={() => setSelectedImageId(savedMarker.imageId)} className="mt-2 text-[11px] font-medium text-amber-700 hover:text-amber-900">Afficher la carte du repère enregistré</button>}
+        <span>{savedType === "polygon" ? `Zone enregistrée : ${savedPoints.length} sommet${savedPoints.length > 1 ? "s" : ""}${savedPoints.length >= 3 ? " · polygone fermé" : " · à compléter"}` : `Pointeur enregistré : X ${savedMarker.x} % · Y ${savedMarker.y} %`}</span>
+        <button type="button" onClick={removeLocation} className="shrink-0 font-medium text-red-600 hover:text-red-800">Retirer</button>
+      </div> : <p className="mt-3 text-[11px] text-stone-400">Aucune localisation enregistrée pour ce lieu.</p>}
+      {savedMarker && savedMarker.imageId !== selectedImage.id && <button type="button" onClick={() => setSelectedImageId(savedMarker.imageId)} className="mt-2 text-[11px] font-medium text-amber-700 hover:text-amber-900">Afficher la carte de la localisation enregistrée</button>}
       {notice && <p role="status" className="mt-2 text-[11px] leading-4 text-amber-700">{notice}</p>}
     </section>
   );
@@ -1842,10 +2052,13 @@ function App() {
 
   const currentCard = data.images[cardIndex];
   const currentMapMarkers = currentCard ? flattenTree(data.places).filter((place) => place.mapMarker?.imageId === currentCard.id).map((place) => ({
+    ...place.mapMarker,
     id: place.id,
     title: place.title || "Sans titre",
-    x: place.mapMarker.x,
-    y: place.mapMarker.y
+    type: getMapMarkerType(place.mapMarker),
+    points: getMapMarkerType(place.mapMarker) === "polygon" ? getMapMarkerPoints(place.mapMarker) : undefined,
+    color: getMapMarkerColor(place.mapMarker),
+    strokeWidth: getMapMarkerStrokeWidth(place.mapMarker)
   })) : [];
 
   const removeCurrentCard = () => {
@@ -2097,7 +2310,7 @@ function App() {
                     <button className="absolute right-4 top-1/2 -translate-y-1/2 rounded-full bg-white/90 p-3 text-stone-700 shadow-lg hover:bg-white disabled:opacity-30" disabled={cardIndex === data.images.length - 1} onClick={() => setCardIndex((index) => index + 1)}><Icon name="right" size={20} /></button>
                     <div className="absolute bottom-4 left-1/2 -translate-x-1/2 rounded-full bg-stone-900/75 px-3 py-1 text-[10px] text-white">{cardIndex + 1} / {data.images.length}</div>
                   </div>
-                  <div className="mt-4 text-center"><h3 className="font-serif text-xl">{currentCard.title}</h3><p className="mt-1 text-sm text-stone-500">{currentCard.legend}</p>{currentMapMarkers.length > 0 && <p className="mt-2 text-[11px] font-medium text-amber-700">{currentMapMarkers.length} lieu{currentMapMarkers.length > 1 ? "x" : ""} répéré{currentMapMarkers.length > 1 ? "s" : ""} · Cliquez sur un marqueur pour ouvrir sa fiche</p>}</div>
+                  <div className="mt-4 text-center"><h3 className="font-serif text-xl">{currentCard.title}</h3><p className="mt-1 text-sm text-stone-500">{currentCard.legend}</p>{currentMapMarkers.length > 0 && <p className="mt-2 text-[11px] font-medium text-amber-700">{currentMapMarkers.length} lieu{currentMapMarkers.length > 1 ? "x" : ""} localisé{currentMapMarkers.length > 1 ? "s" : ""} · Cliquez sur un pointeur ou une zone pour ouvrir sa fiche</p>}</div>
                   <div className="mt-5 flex justify-center gap-3">{data.images.map((image, index) => <button key={image.id} onClick={() => setCardIndex(index)} className={`h-16 w-24 overflow-hidden rounded-lg border-2 bg-white transition ${index === cardIndex ? "border-amber-600" : "border-transparent opacity-60 hover:opacity-100"}`}>{image.src ? <img src={image.src} alt="" className="h-full w-full object-cover" /> : <MapIllustration variant={image.variant} />}</button>)}</div>
                 </> : <div className="rounded-2xl border border-dashed border-stone-400 p-16 text-center text-sm text-stone-500">Importez une première carte.</div>}
               </div>
