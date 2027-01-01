@@ -398,6 +398,36 @@ function removeNodeRecursive(nodes, id) {
     .map((node) => ({ ...node, children: removeNodeRecursive(node.children || [], id) }));
 }
 
+function moveNodeRelative(nodes, id, direction) {
+  const index = (nodes || []).findIndex((node) => node.id === id);
+  if (index >= 0) {
+    const targetIndex = direction === "before" ? index - 1 : index + 1;
+    if (targetIndex < 0 || targetIndex >= nodes.length) return { nodes, moved: false };
+    const next = [...nodes];
+    const [node] = next.splice(index, 1);
+    next.splice(targetIndex, 0, node);
+    return { nodes: next, moved: true };
+  }
+  let moved = false;
+  const next = (nodes || []).map((node) => {
+    const result = moveNodeRelative(node.children || [], id, direction);
+    if (!result.moved) return node;
+    moved = true;
+    return { ...node, children: result.nodes };
+  });
+  return { nodes: moved ? next : nodes, moved };
+}
+
+function findSiblingPosition(nodes, id) {
+  const index = (nodes || []).findIndex((node) => node.id === id);
+  if (index >= 0) return { index, count: nodes.length };
+  for (const node of nodes || []) {
+    const found = findSiblingPosition(node.children || [], id);
+    if (found) return found;
+  }
+  return null;
+}
+
 function addChildRecursive(nodes, parentId, child) {
   return (nodes || []).map((node) => {
     if (node.id === parentId) return { ...node, children: [...(node.children || []), child] };
@@ -704,7 +734,17 @@ function Field({ label, children, hint }) {
   );
 }
 
-function TreeBranch({ nodes, depth = 0, selectedId, onSelect, onOpen, onAdd, onRemove, expanded, onToggle, icon = "file", badge }) {
+function getTreeLabelClass(node, depth) {
+  if (node.kind === "cycle") return "text-base font-bold";
+  if (node.kind === "livre") return "text-sm font-bold";
+  if (node.kind === "chapitre") return "text-sm font-normal";
+  if (node.kind) return "text-xs font-normal";
+  if (depth === 0) return "text-[15px] font-bold";
+  if (depth === 1) return "text-sm font-semibold";
+  return "text-xs font-normal";
+}
+
+function TreeBranch({ nodes, depth = 0, selectedId, onSelect, onOpen, onAdd, onRemove, onNodeContextMenu, expanded, onToggle, icon = "file", badge }) {
   return (nodes || []).map((node) => {
     const hasChildren = node.children && node.children.length > 0;
     const isOpen = expanded[node.id] !== false;
@@ -722,10 +762,21 @@ function TreeBranch({ nodes, depth = 0, selectedId, onSelect, onOpen, onAdd, onR
           >
             <span className="transition-transform" style={{ transform: isOpen ? "rotate(90deg)" : "none" }}><Icon name="chevron" size={13} /></span>
           </button>
-          <button className="flex min-w-0 flex-1 items-center gap-2 py-2 text-left" onClick={() => onSelect(node.id)} onDoubleClick={() => onOpen?.(node.id)} title={onOpen ? "Double-cliquez pour ouvrir la fiche" : undefined}>
+          <button
+            className="flex min-w-0 flex-1 items-center gap-2 py-2 text-left"
+            onClick={() => onSelect(node.id)}
+            onDoubleClick={() => onOpen?.(node.id)}
+            onContextMenu={(event) => {
+              if (!onNodeContextMenu) return;
+              event.preventDefault();
+              onSelect(node.id);
+              onNodeContextMenu({ id: node.id, x: event.clientX, y: event.clientY });
+            }}
+            title={onNodeContextMenu ? "Clic droit : déplacer avant ou après" : onOpen ? "Double-cliquez pour ouvrir la fiche" : undefined}
+          >
             <Icon name={icon} size={14} className={selected ? "text-amber-700" : "text-stone-400"} />
-            <span className="truncate">{node.title || node.name || "Sans titre"}</span>
-            {badge && <span className="ml-auto pr-1 text-[9px] text-stone-400">{badge(node)}</span>}
+            <span className={`truncate ${getTreeLabelClass(node, depth)}`}>{node.title || node.name || "Sans titre"}</span>
+            {badge && <span className="ml-auto pr-1 text-[9px] font-normal text-stone-400">{badge(node)}</span>}
           </button>
           <div className="flex shrink-0 items-center opacity-0 transition group-hover:opacity-100">
             <button className="rounded p-1 text-stone-400 hover:bg-white hover:text-amber-700" onClick={() => onAdd(node.id)} title="Ajouter un élément enfant"><Icon name="plus" size={13} /></button>
@@ -733,7 +784,7 @@ function TreeBranch({ nodes, depth = 0, selectedId, onSelect, onOpen, onAdd, onR
           </div>
         </div>
         {hasChildren && isOpen && (
-          <TreeBranch nodes={node.children} depth={depth + 1} selectedId={selectedId} onSelect={onSelect} onOpen={onOpen} onAdd={onAdd} onRemove={onRemove} expanded={expanded} onToggle={onToggle} icon={icon} badge={badge} />
+          <TreeBranch nodes={node.children} depth={depth + 1} selectedId={selectedId} onSelect={onSelect} onOpen={onOpen} onAdd={onAdd} onRemove={onRemove} onNodeContextMenu={onNodeContextMenu} expanded={expanded} onToggle={onToggle} icon={icon} badge={badge} />
         )}
       </div>
     );
@@ -1262,6 +1313,7 @@ function App() {
   const [exportStatus, setExportStatus] = useState("");
   const [characterSearch, setCharacterSearch] = useState("");
   const [cardIndex, setCardIndex] = useState(0);
+  const [treeMenu, setTreeMenu] = useState(null);
   const [highlightedPlaceId, setHighlightedPlaceId] = useState("");
   const importRef = useRef(null);
   const imageRef = useRef(null);
@@ -1311,6 +1363,15 @@ function App() {
   useEffect(() => {
     if (cardIndex >= data.images.length) setCardIndex(Math.max(0, data.images.length - 1));
   }, [data.images.length, cardIndex]);
+
+  useEffect(() => {
+    if (!treeMenu) return undefined;
+    const handleEscape = (event) => {
+      if (event.key === "Escape") setTreeMenu(null);
+    };
+    window.addEventListener("keydown", handleEscape);
+    return () => window.removeEventListener("keydown", handleEscape);
+  }, [treeMenu]);
 
   const toggleExpanded = (id) => setExpanded((prev) => ({ ...prev, [id]: prev[id] === false }));
   const updateSettings = (patch) => setData((prev) => ({
@@ -1389,6 +1450,14 @@ function App() {
       setSelectedId(first ? first.id : "");
       setPageIndex(0);
     }
+  };
+
+  const reorderWriteNode = (id, direction) => {
+    setData((prev) => {
+      const result = moveNodeRelative(prev.cycles, id, direction);
+      return result.moved ? { ...prev, cycles: result.nodes } : prev;
+    });
+    setTreeMenu(null);
   };
 
   const updateCurrentPage = (value) => {
@@ -1637,6 +1706,8 @@ function App() {
     setHighlightedPlaceId("");
   };
 
+  const treeMenuSibling = treeMenu ? findSiblingPosition(data.cycles, treeMenu.id) : null;
+  const treeMenuNode = treeMenu ? findNode(data.cycles, treeMenu.id) : null;
   const tabButton = (active) => `rounded-lg px-3 py-2 text-xs font-medium transition ${active ? "bg-stone-800 text-white shadow-sm" : "text-stone-500 hover:bg-stone-200 hover:text-stone-800"}`;
 
   return (
@@ -1718,11 +1789,11 @@ function App() {
           <aside className="flex min-h-0 flex-col border-r border-stone-300 bg-[#f7f5f0] codex-sidebar">
             <div className="flex h-[39%] min-h-[250px] shrink-0 flex-col border-b border-stone-300">
               <div className="flex items-center justify-between px-4 pb-2 pt-4">
-                <div><h2 className="text-xs font-semibold uppercase tracking-[0.12em] text-stone-600">Arborescence</h2><p className="mt-1 text-[10px] text-stone-400">Cycle / Livre / Chapitre / Scène</p></div>
+                <div><h2 className="text-xs font-semibold uppercase tracking-[0.12em] text-stone-600">Arborescence</h2><p className="mt-1 text-[10px] text-stone-400">Clic droit : déplacer avant / après</p></div>
                 <button onClick={() => addWriteNode()} className="rounded-lg bg-stone-800 p-2 text-white hover:bg-amber-700" title="Ajouter un cycle"><Icon name="plus" size={15} /></button>
               </div>
               <div className="min-h-0 flex-1 overflow-y-auto px-2 pb-3 codex-scroll">
-                <TreeBranch nodes={data.cycles} selectedId={selected?.id} onSelect={selectNode} onAdd={addWriteNode} onRemove={removeWriteNode} expanded={expanded} onToggle={toggleExpanded} icon="book" badge={(node) => node.children?.length ? "" : `${countNodePages(node, wordsPerPage)} p.`} />
+                <TreeBranch nodes={data.cycles} selectedId={selected?.id} onSelect={selectNode} onAdd={addWriteNode} onRemove={removeWriteNode} onNodeContextMenu={setTreeMenu} expanded={expanded} onToggle={toggleExpanded} icon="book" badge={(node) => node.children?.length ? "" : `${countNodePages(node, wordsPerPage)} p.`} />
               </div>
             </div>
 
@@ -1900,6 +1971,40 @@ function App() {
           </aside>
         </main>
       </div>
+      {treeMenu && <>
+        <button
+          type="button"
+          aria-label="Fermer le menu contextuel"
+          className="fixed inset-0 z-40 cursor-default"
+          onClick={() => setTreeMenu(null)}
+          onContextMenu={(event) => { event.preventDefault(); setTreeMenu(null); }}
+        />
+        <div
+          role="menu"
+          aria-label="Réordonner l’élément"
+          className="fixed z-50 w-44 rounded-xl border border-stone-200 bg-white p-1.5 shadow-xl"
+          style={{
+            left: Math.max(8, Math.min(treeMenu.x, window.innerWidth - 184)),
+            top: Math.max(8, Math.min(treeMenu.y, window.innerHeight - 132))
+          }}
+        >
+          <div className="truncate px-3 pb-1.5 pt-1 text-[10px] font-semibold uppercase tracking-wide text-stone-400">{treeMenuNode?.title || "Élément"}</div>
+          <button
+            type="button"
+            role="menuitem"
+            disabled={!treeMenuSibling || treeMenuSibling.index === 0}
+            onClick={() => reorderWriteNode(treeMenu.id, "before")}
+            className="w-full rounded-lg px-3 py-2 text-left text-xs font-medium text-stone-700 hover:bg-amber-50 hover:text-amber-900 disabled:cursor-not-allowed disabled:opacity-30"
+          >Avant</button>
+          <button
+            type="button"
+            role="menuitem"
+            disabled={!treeMenuSibling || treeMenuSibling.index >= treeMenuSibling.count - 1}
+            onClick={() => reorderWriteNode(treeMenu.id, "after")}
+            className="w-full rounded-lg px-3 py-2 text-left text-xs font-medium text-stone-700 hover:bg-amber-50 hover:text-amber-900 disabled:cursor-not-allowed disabled:opacity-30"
+          >Après</button>
+        </div>
+      </>}
     </div>
   );
 }
